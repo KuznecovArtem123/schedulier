@@ -1,0 +1,105 @@
+from datetime import date
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.crud import build_crud_router
+from app.core.db import get_session
+from app.modules.catalog.models import TimeSlot
+from app.modules.scheduling.models import Lesson, TeacherLesson
+from app.modules.scheduling.schemas import (
+    LessonTeacherDisplay,
+    LessonCreate,
+    LessonRead,
+    LessonUpdate,
+    TeacherLessonCreate,
+    TeacherLessonRead,
+    TeacherLessonUpdate,
+)
+from app.modules.teachers.models import Teacher, TeacherRole
+from app.modules.scheduling.service import (
+    validate_lesson_create,
+    validate_lesson_update,
+    validate_teacher_lesson_create,
+    validate_teacher_lesson_update,
+)
+
+router = APIRouter(prefix="/schedule")
+
+router.include_router(
+    build_crud_router(
+        model=Lesson,
+        create_schema=LessonCreate,
+        read_schema=LessonRead,
+        update_schema=LessonUpdate,
+        prefix="/lessons",
+        tag="schedule",
+        before_create=validate_lesson_create,
+        before_update=validate_lesson_update,
+    )
+)
+
+
+@router.get("/day/{lesson_date}", response_model=list[LessonRead], tags=["schedule"])
+async def list_day_schedule(
+    lesson_date: date,
+    group_id: int | None = None,
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=200, ge=1, le=500),
+    session: AsyncSession = Depends(get_session),
+) -> list[Lesson]:
+    query = select(Lesson).join(TimeSlot, Lesson.timeslot_id == TimeSlot.id).where(Lesson.date == lesson_date)
+    if group_id is not None:
+        query = query.where(Lesson.group_id == group_id)
+    result = await session.scalars(query.order_by(TimeSlot.start_time, Lesson.id).offset(offset).limit(limit))
+    return list(result.all())
+
+
+@router.get(
+    "/lessons/{lesson_id}/teachers",
+    response_model=list[LessonTeacherDisplay],
+    tags=["schedule"],
+)
+async def list_lesson_teachers(
+    lesson_id: int,
+    session: AsyncSession = Depends(get_session),
+) -> list[LessonTeacherDisplay]:
+    if await session.get(Lesson, lesson_id) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="lesson not found")
+
+    effective_role_id = func.coalesce(TeacherLesson.teacher_role_id, Teacher.default_teacher_role_id)
+    query = (
+        select(
+            TeacherLesson.id,
+            TeacherLesson.teacher_id,
+            TeacherLesson.lesson_id,
+            TeacherLesson.teacher_role_id,
+            Teacher.first_name,
+            Teacher.last_name,
+            Teacher.patronymic,
+            Teacher.display_name,
+            effective_role_id.label("effective_teacher_role_id"),
+            TeacherRole.name.label("teacher_role_name"),
+            TeacherRole.abbreviation.label("teacher_role_abbreviation"),
+        )
+        .join(Teacher, Teacher.id == TeacherLesson.teacher_id)
+        .outerjoin(TeacherRole, TeacherRole.id == effective_role_id)
+        .where(TeacherLesson.lesson_id == lesson_id)
+        .order_by(TeacherLesson.id)
+    )
+    rows = (await session.execute(query)).mappings().all()
+    return [LessonTeacherDisplay(**dict(row)) for row in rows]
+router.include_router(
+    build_crud_router(
+        model=TeacherLesson,
+        create_schema=TeacherLessonCreate,
+        read_schema=TeacherLessonRead,
+        update_schema=TeacherLessonUpdate,
+        prefix="/lesson-teachers",
+        tag="schedule",
+        before_create=validate_teacher_lesson_create,
+        before_update=validate_teacher_lesson_update,
+    )
+)
+
