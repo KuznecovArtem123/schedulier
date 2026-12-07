@@ -24,6 +24,7 @@ def build_crud_router(
     """Register predictable CRUD routes for a simple reference entity."""
     router = APIRouter(prefix=prefix, tags=[tag])
     entity = model.__tablename__
+    collection_path = "" if prefix else "/"
 
     async def get_or_404(session: AsyncSession, record_id: int) -> Any:
         record = await session.get(model, record_id)
@@ -40,7 +41,7 @@ def build_crud_router(
         return list(result.all())
 
     list_records.__name__ = f"list_{entity}"
-    router.add_api_route("", list_records, methods=["GET"], response_model=list[read_schema])
+    router.add_api_route(collection_path, list_records, methods=["GET"], response_model=list[read_schema])
 
     async def get_record(record_id: int, session: AsyncSession = Depends(get_session)) -> Any:
         return await get_or_404(session, record_id)
@@ -70,7 +71,7 @@ def build_crud_router(
 
     create_record.__name__ = f"create_{entity}"
     router.add_api_route(
-        "", create_record, methods=["POST"], response_model=read_schema,
+        collection_path, create_record, methods=["POST"], response_model=read_schema,
         status_code=status.HTTP_201_CREATED,
     )
 

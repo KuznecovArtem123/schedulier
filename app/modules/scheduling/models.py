@@ -12,12 +12,14 @@ class Lesson(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     # Nullable for curator hours that do not belong to a discipline.
     discipline_id: Mapped[int | None] = mapped_column(ForeignKey("discipline.id"), nullable=True)
-    group_id: Mapped[int] = mapped_column(ForeignKey("group.id"))
+    group_id: Mapped[int] = mapped_column(ForeignKey("student_group.id"))
     # Nullable for off-site industrial practice.
     classroom_id: Mapped[int | None] = mapped_column(ForeignKey("classroom.id"), nullable=True)
     timeslot_id: Mapped[int] = mapped_column(ForeignKey("timeslot.id"))
     date: Mapped[date] = mapped_column(Date)
-    lesson_type: Mapped[str] = mapped_column(String(40))
+    lesson_type_id: Mapped[int] = mapped_column(ForeignKey("lesson_type.id"))
+    # Optional for lessons that are not linked to an individual workload entry.
+    workload_id: Mapped[int | None] = mapped_column(ForeignKey("workload.id"), nullable=True)
     subgroup: Mapped[int | None] = mapped_column(Integer, nullable=True)
     display_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
 

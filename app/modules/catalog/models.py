@@ -1,6 +1,6 @@
-from datetime import time
+from datetime import date, time
 
-from sqlalchemy import Boolean, ForeignKey, Integer, String, Time, UniqueConstraint
+from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, Time, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
@@ -34,6 +34,14 @@ class ControlForm(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     code: Mapped[str] = mapped_column(String(32), unique=True)
+    name: Mapped[str] = mapped_column(String(120))
+
+
+class LessonType(Base):
+    __tablename__ = "lesson_type"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    code: Mapped[str] = mapped_column(String(40), unique=True)
     name: Mapped[str] = mapped_column(String(120))
 
 
@@ -76,12 +84,13 @@ class SpecializationDiscipline(Base):
 
 
 class Group(Base):
-    __tablename__ = "group"
+    __tablename__ = "student_group"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     code: Mapped[str] = mapped_column(String(32), unique=True)
     specialization_id: Mapped[int] = mapped_column(ForeignKey("specialization.id"))
     study_form_id: Mapped[int] = mapped_column(ForeignKey("study_form.id"))
+    size: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
 
 class Classroom(Base):
@@ -102,13 +111,20 @@ class BellSchedule(Base):
     is_default: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
 
 
+class DaySchedule(Base):
+    __tablename__ = "day_schedule"
+
+    date: Mapped[date] = mapped_column(Date, primary_key=True)
+    bell_schedule_id: Mapped[int] = mapped_column(ForeignKey("bell_schedule.id"))
+
+
 class TimeSlot(Base):
     __tablename__ = "timeslot"
     __table_args__ = (UniqueConstraint("bell_schedule_id", "lesson_number", name="uq_timeslot_schedule_number"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    start_time: Mapped[time] = mapped_column("start", Time)
-    end_time: Mapped[time] = mapped_column("end", Time)
+    start_time: Mapped[time] = mapped_column(Time)
+    end_time: Mapped[time] = mapped_column(Time)
     lesson_number: Mapped[int] = mapped_column(Integer)
     bell_schedule_id: Mapped[int] = mapped_column(ForeignKey("bell_schedule.id"))
 
