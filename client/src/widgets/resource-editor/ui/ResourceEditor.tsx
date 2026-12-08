@@ -120,35 +120,31 @@ function EditorPanel({ def, row, lookups, onClose, onSave, onDelete }: EditorPan
           }
           return (
             <Field key={f.key} label={f.optional ? `${f.label} (необязательно)` : f.label} hint={f.hint}>
-              {(id) =>
-                f.kind === 'ref' && f.ref ? (
-                  <select
-                    id={id}
-                    className="select"
-                    value={String(values[f.key])}
-                    onChange={(e) => set(f.key, e.target.value)}
-                    required={!f.optional}
-                  >
-                    <option value="">{f.optional ? 'Не выбрано' : 'Выберите'}</option>
-                    {(lookups[f.ref] ?? []).map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {refLabel(f.ref!, r)}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <input
-                    id={id}
-                    className="input"
-                    type={f.kind === 'number' ? 'number' : f.kind}
-                    min={f.kind === 'number' ? 0 : undefined}
-                    value={String(values[f.key])}
-                    placeholder={f.placeholder}
-                    onChange={(e) => set(f.key, e.target.value)}
-                    required={!f.optional}
-                  />
-                )
-              }
+              {f.kind === 'ref' && f.ref ? (
+                <select
+                  className="select"
+                  value={String(values[f.key])}
+                  onChange={(e) => set(f.key, e.target.value)}
+                  required={!f.optional}
+                >
+                  <option value="">{f.optional ? 'Не выбрано' : 'Выберите'}</option>
+                  {(lookups[f.ref] ?? []).map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {refLabel(f.ref!, r)}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  className="input"
+                  type={f.kind === 'number' ? 'number' : f.kind}
+                  min={f.kind === 'number' ? 0 : undefined}
+                  value={String(values[f.key])}
+                  placeholder={f.placeholder}
+                  onChange={(e) => set(f.key, e.target.value)}
+                  required={!f.optional}
+                />
+              )}
             </Field>
           );
         })}

@@ -97,38 +97,33 @@ function TeacherPanel({
       <form id="teacher-form" className="resource-form" onSubmit={submit}>
         {error && <Notice tone="error">{error}</Notice>}
         <Field label="Фамилия">
-          {(id) => <input id={id} className="input" value={form.last_name} onChange={(e) => set('last_name', e.target.value)} required />}
+          <input className="input" value={form.last_name} onChange={(e) => set('last_name', e.target.value)} required />
         </Field>
         <div className="teacher-form-row">
           <Field label="Имя">
-            {(id) => <input id={id} className="input" value={form.first_name} onChange={(e) => set('first_name', e.target.value)} required />}
+            <input className="input" value={form.first_name} onChange={(e) => set('first_name', e.target.value)} required />
           </Field>
           <Field label="Отчество">
-            {(id) => <input id={id} className="input" value={form.patronymic} onChange={(e) => set('patronymic', e.target.value)} />}
+            <input className="input" value={form.patronymic} onChange={(e) => set('patronymic', e.target.value)} />
           </Field>
         </div>
         <Field label="Звание по умолчанию" hint="На конкретной паре звание можно переопределить">
-          {(id) => (
-            <select id={id} className="select" value={form.default_teacher_role_id} onChange={(e) => set('default_teacher_role_id', e.target.value)}>
-              <option value="">Без звания</option>
-              {roles.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.name}
-                </option>
-              ))}
-            </select>
-          )}
+          <select className="select" value={form.default_teacher_role_id} onChange={(e) => set('default_teacher_role_id', e.target.value)}>
+            <option value="">Без звания</option>
+            {roles.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name}
+              </option>
+            ))}
+          </select>
         </Field>
         <Field label="Как писать в расписании" hint="Если пусто — фамилия и инициалы">
-          {(id) => (
-            <input
-              id={id}
-              className="input"
-              value={form.display_name}
-              onChange={(e) => set('display_name', e.target.value)}
-              placeholder="Иванова М. П."
-            />
-          )}
+          <input
+            className="input"
+            value={form.display_name}
+            onChange={(e) => set('display_name', e.target.value)}
+            placeholder="Иванова М. П."
+          />
         </Field>
         <label className="check">
           <input type="checkbox" checked={form.is_active} onChange={(e) => set('is_active', e.target.checked)} />

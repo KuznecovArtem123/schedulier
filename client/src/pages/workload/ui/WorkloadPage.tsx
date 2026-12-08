@@ -107,39 +107,33 @@ export function WorkloadPage() {
         <section className="page-content">
           <div className="filters">
             <Field label="Семестр">
-              {(id) => (
-                <select id={id} className="select" value={periodId} onChange={(e) => setPeriodChoice(Number(e.target.value))}>
-                  {sortedPeriods.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-              )}
+              <select className="select" value={periodId} onChange={(e) => setPeriodChoice(Number(e.target.value))}>
+                {sortedPeriods.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
             </Field>
             <Field label="Группа">
-              {(id) => (
-                <select id={id} className="select" value={groupId} onChange={(e) => setGroupId(Number(e.target.value))}>
-                  <option value={0}>Все группы</option>
-                  {groups.rows.map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {g.code}
-                    </option>
-                  ))}
-                </select>
-              )}
+              <select className="select" value={groupId} onChange={(e) => setGroupId(Number(e.target.value))}>
+                <option value={0}>Все группы</option>
+                {groups.rows.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.code}
+                  </option>
+                ))}
+              </select>
             </Field>
             <Field label="Преподаватель">
-              {(id) => (
-                <select id={id} className="select" value={teacherId} onChange={(e) => setTeacherId(Number(e.target.value))}>
-                  <option value={0}>Все преподаватели</option>
-                  {teachers.rows.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {teacherShortName(t)}
-                    </option>
-                  ))}
-                </select>
-              )}
+              <select className="select" value={teacherId} onChange={(e) => setTeacherId(Number(e.target.value))}>
+                <option value={0}>Все преподаватели</option>
+                {teachers.rows.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {teacherShortName(t)}
+                  </option>
+                ))}
+              </select>
             </Field>
           </div>
 

@@ -1,6 +1,7 @@
 import { errorMessage } from '@/shared/api/http';
 import { resource } from '@/shared/api/resource';
 import type { ApiLesson, LessonTeacherDisplay, TimeSlot } from '@/shared/api/types';
+import { WEEKDAYS_SHORT, fromIsoDate, weekdayIndex } from '@/shared/lib/date';
 import { deleteLesson } from '@/widgets/lesson-panel';
 
 /** Пара — по номеру: в дне, куда вставляют, может действовать другая сетка звонков. */
@@ -198,3 +199,8 @@ export function plural(n: number, one: string, few: string, many: string) {
   if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
   return many;
 }
+
+export const pairs = (n: number) => `${n} ${plural(n, 'пара', 'пары', 'пар')}`;
+
+/** «Пн, Вт, Ср» */
+export const dayNames = (dates: string[]) => dates.map((d) => WEEKDAYS_SHORT[weekdayIndex(fromIsoDate(d))]).join(', ');

@@ -261,134 +261,113 @@ export function LessonPanel({ target, lookups, quickFill, onClose }: LessonPanel
 
         {!lesson && quickFill && quickFill.length > 0 && (
           <Field label="Из нагрузки группы" hint="Заполнит дисциплину, вид занятия и преподавателя">
-            {(id) => (
-              <select
-                id={id}
-                className="select"
-                value=""
-                onChange={(e) => {
-                  const q = quickFill.find((x) => String(x.id) === e.target.value);
-                  if (q) {
-                    setDraft((d) => ({
-                      ...d,
-                      discipline_id: String(q.discipline_id),
-                      teacher_id: String(q.teacher_id),
-                      lesson_type_id: String(q.lesson_type_id),
-                    }));
-                  }
-                }}
-              >
-                <option value="">Выберите строку нагрузки</option>
-                {quickFill.map((q) => (
-                  <option key={q.id} value={q.id}>
-                    {q.label}
-                  </option>
-                ))}
-              </select>
-            )}
+            <select
+              className="select"
+              value=""
+              onChange={(e) => {
+                const q = quickFill.find((x) => String(x.id) === e.target.value);
+                if (q) {
+                  setDraft((d) => ({
+                    ...d,
+                    discipline_id: String(q.discipline_id),
+                    teacher_id: String(q.teacher_id),
+                    lesson_type_id: String(q.lesson_type_id),
+                  }));
+                }
+              }}
+            >
+              <option value="">Выберите строку нагрузки</option>
+              {quickFill.map((q) => (
+                <option key={q.id} value={q.id}>
+                  {q.label}
+                </option>
+              ))}
+            </select>
           </Field>
         )}
 
         <Field label="Дисциплина">
-          {(id) => (
-            <select id={id} className="select" value={draft.discipline_id} onChange={(e) => set('discipline_id', e.target.value)}>
-              <option value="">Без дисциплины</option>
-              {lookups.disciplines.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.name}
-                </option>
-              ))}
-            </select>
-          )}
+          <select className="select" value={draft.discipline_id} onChange={(e) => set('discipline_id', e.target.value)}>
+            <option value="">Без дисциплины</option>
+            {lookups.disciplines.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name}
+              </option>
+            ))}
+          </select>
         </Field>
 
         <Field label="Вид занятия">
-          {(id) => (
-            <select
-              id={id}
-              className="select"
-              value={draft.lesson_type_id}
-              onChange={(e) => set('lesson_type_id', e.target.value)}
-              required
-            >
-              <option value="">Выберите</option>
-              {lookups.lessonTypes.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
-          )}
+          <select
+            className="select"
+            value={draft.lesson_type_id}
+            onChange={(e) => set('lesson_type_id', e.target.value)}
+            required
+          >
+            <option value="">Выберите</option>
+            {lookups.lessonTypes.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </select>
         </Field>
 
         <div className="teacher-form-row">
           <Field label="Пара">
-            {(id) => (
-              <select id={id} className="select" value={draft.timeslot_id} onChange={(e) => set('timeslot_id', e.target.value)}>
-                {lookups.slots.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.lesson_number} пара, {hhmm(s.start_time)}
-                  </option>
-                ))}
-              </select>
-            )}
+            <select className="select" value={draft.timeslot_id} onChange={(e) => set('timeslot_id', e.target.value)}>
+              {lookups.slots.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.lesson_number} пара, {hhmm(s.start_time)}
+                </option>
+              ))}
+            </select>
           </Field>
           <Field label="Аудитория">
-            {(id) => (
-              <select id={id} className="select" value={draft.classroom_id} onChange={(e) => set('classroom_id', e.target.value)}>
-                <option value="">Не указана</option>
-                {lookups.classrooms
-                  .filter((c) => c.is_active || String(c.id) === draft.classroom_id)
-                  .map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}, {c.seats} мест{c.computers ? `, ${c.computers} ПК` : ''}
-                    </option>
-                  ))}
-              </select>
-            )}
+            <select className="select" value={draft.classroom_id} onChange={(e) => set('classroom_id', e.target.value)}>
+              <option value="">Не указана</option>
+              {lookups.classrooms
+                .filter((c) => c.is_active || String(c.id) === draft.classroom_id)
+                .map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}, {c.seats} мест{c.computers ? `, ${c.computers} ПК` : ''}
+                  </option>
+                ))}
+            </select>
           </Field>
         </div>
 
         <div className="teacher-form-row">
           <Field label="Дата">
-            {(id) => (
-              <input id={id} className="input" type="date" value={draft.date} onChange={(e) => set('date', e.target.value)} required />
-            )}
+            <input className="input" type="date" value={draft.date} onChange={(e) => set('date', e.target.value)} required />
           </Field>
           <Field label="Подгруппа" hint="Пусто — вся группа">
-            {(id) => (
-              <input
-                id={id}
-                className="input"
-                type="number"
-                min={1}
-                value={draft.subgroup}
-                onChange={(e) => set('subgroup', e.target.value)}
-              />
-            )}
+            <input
+              className="input"
+              type="number"
+              min={1}
+              value={draft.subgroup}
+              onChange={(e) => set('subgroup', e.target.value)}
+            />
           </Field>
         </div>
 
         <Field label="Подпись в расписании (необязательно)" hint="Например, «Классный час» для пары без дисциплины">
-          {(id) => (
-            <input id={id} className="input" value={draft.display_name} onChange={(e) => set('display_name', e.target.value)} />
-          )}
+          <input className="input" value={draft.display_name} onChange={(e) => set('display_name', e.target.value)} />
         </Field>
 
         {!lesson && (
           <Field label="Преподаватель (необязательно)">
-            {(id) => (
-              <select id={id} className="select" value={draft.teacher_id} onChange={(e) => set('teacher_id', e.target.value)}>
-                <option value="">Назначить позже</option>
-                {lookups.teachers
-                  .filter((t) => t.is_active)
-                  .map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {teacherShortName(t)}
-                    </option>
-                  ))}
-              </select>
-            )}
+            <select className="select" value={draft.teacher_id} onChange={(e) => set('teacher_id', e.target.value)}>
+              <option value="">Назначить позже</option>
+              {lookups.teachers
+                .filter((t) => t.is_active)
+                .map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {teacherShortName(t)}
+                  </option>
+                ))}
+            </select>
           </Field>
         )}
       </form>

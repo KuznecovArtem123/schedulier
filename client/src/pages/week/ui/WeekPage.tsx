@@ -1,14 +1,4 @@
 import { useMemo, useState } from 'react';
-import {
-  DndContext,
-  DragOverlay,
-  PointerSensor,
-  TouchSensor,
-  useSensor,
-  useSensors,
-  type DragEndEvent,
-  type DragStartEvent,
-} from '@dnd-kit/core';
 import { errorMessage } from '@/shared/api/http';
 import { useInvalidateSchedule } from '@/shared/api/queryClient';
 import { scheduleApi } from '@/shared/api/resource';
@@ -27,46 +17,37 @@ import type {
 } from '@/shared/api/types';
 import { useBalances } from '@/shared/api/useBalances';
 import { byId, useCollection } from '@/shared/api/useCollection';
-import { lessonName, teacherShortName } from '@/shared/config/labels';
-import { lessonTypeShort, typeColors } from '@/shared/config/lessonTypes';
-import { WEEKDAYS_SHORT, addDays, formatDayLong, formatWeekRange, fromIsoDate, hhmm, startOfWeek, toIsoDate, weekdayIndex } from '@/shared/lib/date';
-import { Button, ConfirmDelete, EmptyState, Notice, Segmented, SidePanel, Skeleton } from '@/shared/ui';
+import { teacherShortName } from '@/shared/config/labels';
+import { lessonTypeShort } from '@/shared/config/lessonTypes';
+import { addDays, formatDayLong, formatWeekRange, fromIsoDate, toIsoDate } from '@/shared/lib/date';
+import { Button, EmptyState, Notice, Skeleton } from '@/shared/ui';
 import { LessonPanel, type LessonPanelTarget, type QuickFillOption } from '@/widgets/lesson-panel';
+import { bellGrid } from '../model/bellGrid';
 import { findRoomConflicts } from '../model/conflicts';
+import { defaultWeek, useWeekFilter } from '../model/useWeekFilter';
 import { useWeekData } from '../model/useWeekData';
 import {
   buildClipboard,
   clearLessons,
+  dayNames,
   describeResult,
   moveLesson,
+  pairs,
   pasteClipboard,
   placeFromWorkload,
-  plural,
   type WeekClipboard,
 } from '../model/weekOps';
-import { SlipBody, WeekGrid, type CellDropData, type LessonDragData } from './WeekGrid';
-import { WorkloadPalette, type PaletteDragData } from './WorkloadPalette';
+import { ConflictsPanel } from './ConflictsPanel';
+import { DayBar } from './DayBar';
+import { GroupFilter } from './GroupFilter';
+import { WeekDnd, type DragData } from './WeekDnd';
+import { WeekGrid, type CellDropData } from './WeekGrid';
+import { WorkloadPalette } from './WorkloadPalette';
 import './WeekPage.css';
 
 const DAYS_IN_WEEK = 6; // понедельник — суббота
-const ALL_GROUPS = 0;
-
-function defaultWeek(): string {
-  const today = new Date();
-  // В воскресенье обычно составляют следующую неделю.
-  return toIsoDate(startOfWeek(weekdayIndex(today) === 6 ? addDays(today, 1) : today));
-}
-
-const dayNames = (dates: string[]) => dates.map((d) => WEEKDAYS_SHORT[weekdayIndex(fromIsoDate(d))]).join(', ');
-const pairs = (n: number) => `${n} ${plural(n, 'пара', 'пары', 'пар')}`;
-
-type DragData = LessonDragData | PaletteDragData;
 
 export function WeekPage() {
-  const [weekStart, setWeekStart] = useState(defaultWeek);
-  const [departmentChoice, setDepartmentChoice] = useState<number | null>(null);
-  const [courseChoice, setCourseChoice] = useState<number | null>(null);
-  const [groupChoice, setGroupChoice] = useState<number>(ALL_GROUPS);
   const [selectedDays, setSelectedDays] = useState<number[]>([]);
   const [clipboard, setClipboard] = useState<WeekClipboard | null>(null);
   const [onlyEmpty, setOnlyEmpty] = useState(false);
@@ -74,7 +55,6 @@ export function WeekPage() {
   const [showConflicts, setShowConflicts] = useState(false);
   const [notice, setNotice] = useState<{ tone: 'info' | 'error'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [dragging, setDragging] = useState<DragData | null>(null);
 
   const groups = useCollection<Group>('/catalog/student-groups');
   const specializations = useCollection<Specialization>('/catalog/specializations');
@@ -98,19 +78,8 @@ export function WeekPage() {
     lessonType: useMemo(() => byId(lessonTypes.rows), [lessonTypes.rows]),
   };
 
-  // ---- Выбор: отделение (СПО / ВО) → курс → одна группа или все группы курса ----
-  const departmentOf = (g: Group) => maps.specialization.get(g.specialization_id)?.department_id;
-  const sortedGroups = useMemo(() => [...groups.rows].sort((a, b) => a.code.localeCompare(b.code, 'ru')), [groups.rows]);
-  const departmentOptions = departments.rows.filter((d) => sortedGroups.some((g) => departmentOf(g) === d.id));
-  const department = departmentOptions.find((d) => d.id === departmentChoice) ?? departmentOptions[0];
-  const departmentGroups = sortedGroups.filter((g) => departmentOf(g) === department?.id);
-  const courses = [...new Set(departmentGroups.map((g) => g.course))].sort((a, b) => a - b);
-  const course = courseChoice != null && courses.includes(courseChoice) ? courseChoice : courses[0];
-  const courseGroups = departmentGroups.filter((g) => g.course === course);
-  const single = courseGroups.find((g) => g.id === groupChoice);
-  const shownGroups = single ? [single] : courseGroups;
-  const shownIds = new Set(shownGroups.map((g) => g.id));
-  const shownLabel = single ? `группа ${single.code}` : `${department?.abbreviation ?? ''} ${course ?? ''} курс`.trim();
+  const filter = useWeekFilter(groups.rows, specializations.rows, departments.rows);
+  const { weekStart, single, shownGroups, shownIds, shownLabel } = filter;
 
   const dates = useMemo(
     () => Array.from({ length: DAYS_IN_WEEK }, (_, i) => toIsoDate(addDays(fromIsoDate(weekStart), i))),
@@ -121,23 +90,12 @@ export function WeekPage() {
   const week = useWeekData(dates, [...shownIds]);
   const shownLessons = week.lessons.filter((l) => shownIds.has(l.group_id));
   const lessonsOf = (groupId: number) => shownLessons.filter((l) => l.group_id === groupId);
+  const grid = bellGrid(dates, slots.rows, bells.rows, week.bells);
 
-  // У каждой даты своя сетка звонков: назначенная на день или основная. Поэтому сетка недели
-  // строится по номерам пар, а клетка берёт слот из сетки своей даты.
-  const configuredDefaultId = bells.rows.find((b) => b.is_default)?.id;
-  const defaultBellId = configuredDefaultId ?? bells.rows[0]?.id;
-  const bellOn = (date: string) => week.bells[date] ?? defaultBellId;
-  const slotsOfBell = (bellId: number | null | undefined) =>
-    slots.rows.filter((s) => s.bell_schedule_id === bellId).sort((a, b) => a.lesson_number - b.lesson_number);
-  const slotsOn = (date: string) => slotsOfBell(bellOn(date));
-  const slotAt = (date: string, lessonNumber: number) => slotsOn(date).find((s) => s.lesson_number === lessonNumber);
-  const rows = dates.map(slotsOn).reduce((longest, list) => (list.length > longest.length ? list : longest), [] as TimeSlot[]);
-
-  // ---- Конфликты аудиторий по всем группам ----
   const conflicts = findRoomConflicts(week.lessons, maps.slot);
   const conflictIds = new Set(conflicts.flatMap((c) => c.lessons.map((l) => l.id)));
 
-  // ---- Нагрузка показанных групп на семестр, в который попадает неделя ----
+  // Нагрузка показанных групп на семестр, в который попадает неделя
   const period = periods.rows.find((p) => p.start_date <= dates[DAYS_IN_WEEK - 1] && p.end_date >= dates[0]);
   const shownWorkload = workload.rows
     .filter((w) => shownIds.has(w.group_id) && w.academic_period_id === period?.id)
@@ -188,27 +146,10 @@ export function WeekPage() {
     }
   };
 
-  const goWeek = (shift: number) => {
+  const setWeek = (iso: string) => {
     setTarget(null);
     setSelectedDays([]);
-    setWeekStart(toIsoDate(addDays(fromIsoDate(weekStart), shift * 7)));
-  };
-
-  const chooseDepartment = (id: number) => {
-    setTarget(null);
-    setDepartmentChoice(id);
-    setGroupChoice(ALL_GROUPS);
-  };
-
-  const chooseCourse = (value: number) => {
-    setTarget(null);
-    setCourseChoice(value);
-    setGroupChoice(ALL_GROUPS);
-  };
-
-  const chooseGroup = (id: number) => {
-    setTarget(null);
-    setGroupChoice(id);
+    filter.setWeek(iso);
   };
 
   const toggleDay = (index: number, range: boolean) => {
@@ -224,7 +165,7 @@ export function WeekPage() {
 
   const selectedDates = selectedDays.map((i) => dates[i]);
   const selectedLessons = shownLessons.filter((l) => selectedDates.includes(l.date));
-  const selectedBells = new Set(selectedDates.map(bellOn));
+  const selectedBells = new Set(selectedDates.map(grid.bellOn));
   const selectedBell = selectedBells.size === 1 ? String([...selectedBells][0]) : '';
 
   const copyDays = () => {
@@ -254,7 +195,7 @@ export function WeekPage() {
         existing: shownLessons,
         mode: onlyEmpty ? 'only-empty' : 'replace',
         slotById: maps.slot,
-        slotAt,
+        slotAt: grid.slotAt,
         groupOf,
       });
       setNotice(describeResult('Вставлено', result));
@@ -271,7 +212,7 @@ export function WeekPage() {
   const setBellForSelected = (bellId: number) =>
     run(async () => {
       for (const d of selectedDates) {
-        await scheduleApi.setDayBell(d, bellId === configuredDefaultId ? null : bellId, week.bells[d] != null);
+        await scheduleApi.setDayBell(d, bellId === grid.configuredDefaultId ? null : bellId, week.bells[d] != null);
       }
       const name = bells.rows.find((b) => b.id === bellId)?.name;
       setNotice({
@@ -296,29 +237,16 @@ export function WeekPage() {
         mode: 'only-empty',
         slotById: maps.slot,
         slotAt: (date, lessonNumber) =>
-          slotsOfBell(nextBells[nextDates.indexOf(date)] ?? defaultBellId).find((s) => s.lesson_number === lessonNumber),
+          grid
+            .slotsOfBell(nextBells[nextDates.indexOf(date)] ?? grid.defaultBellId)
+            .find((s) => s.lesson_number === lessonNumber),
         groupOf: (id) => id,
       });
-      setTarget(null);
-      setSelectedDays([]);
-      setWeekStart(nextDates[0]);
+      setWeek(nextDates[0]);
       setNotice(describeResult('Скопировано на следующую неделю', result));
     });
 
-  // ---- Перетаскивание ----
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 5 } }),
-  );
-
-  const onDragStart = (e: DragStartEvent) => setDragging((e.active.data.current as DragData) ?? null);
-
-  const onDragEnd = (e: DragEndEvent) => {
-    setDragging(null);
-    const drag = e.active.data.current as DragData | undefined;
-    const cell = e.over?.data.current as CellDropData | undefined;
-    if (!drag || !cell) return;
-
+  const onDrop = (drag: DragData, cell: CellDropData) => {
     const ownGroupId = drag.kind === 'lesson' ? drag.lesson.group_id : drag.group_id;
     if (cell.groupId !== ownGroupId) {
       setNotice({ tone: 'error', text: `Пару группы ${maps.group.get(ownGroupId)?.code} можно поставить только в сетку этой группы.` });
@@ -328,13 +256,13 @@ export function WeekPage() {
     if (drag.kind === 'lesson') {
       const l = drag.lesson;
       if (l.date === cell.date && l.timeslot_id === cell.slotId) return;
-      run(async () => {
+      void run(async () => {
         await moveLesson(l, cell.date, cell.slotId);
         const slot = maps.slot.get(cell.slotId);
         setNotice({ tone: 'info', text: `«${drag.label}» перенесена на ${formatDayLong(cell.date).toLowerCase()}, ${slot?.lesson_number} пару.` });
       });
     } else {
-      run(async () => {
+      void run(async () => {
         const created = await placeFromWorkload(drag, cell.groupId, cell.date, cell.slotId);
         setTarget({ kind: 'lesson', lesson: created });
         setShowConflicts(false);
@@ -344,21 +272,17 @@ export function WeekPage() {
   };
 
   // ---- Отрисовка ----
-  const dragType = dragging
-    ? maps.lessonType.get(dragging.kind === 'lesson' ? dragging.lesson.lesson_type_id : dragging.lesson_type_id)
-    : undefined;
-  const rowNumbers = new Set(rows.map((r) => r.lesson_number));
+  const rowNumbers = new Set(grid.rows.map((r) => r.lesson_number));
   const offGrid = shownLessons.filter((l) => !rowNumbers.has(maps.slot.get(l.timeslot_id)?.lesson_number ?? -1));
   const structureLoading =
     (groups.isLoading && !groups.rows.length) ||
     (specializations.isLoading && !specializations.rows.length) ||
     (slots.isLoading && !slots.rows.length);
-  const hasSelection = selectedDays.length > 0;
   const newCell = target?.kind === 'new' ? { groupId: target.groupId, date: target.date, slotId: target.timeslotId } : null;
 
   const lookups = {
-    groups: sortedGroups,
-    slots: target ? slotsOn(target.kind === 'lesson' ? target.lesson.date : target.date) : rows,
+    groups: filter.sortedGroups,
+    slots: target ? grid.slotsOn(target.kind === 'lesson' ? target.lesson.date : target.date) : grid.rows,
     disciplines: [...disciplines.rows].sort((a, b) => a.name.localeCompare(b.name, 'ru')),
     classrooms: [...classrooms.rows].sort((a, b) => a.name.localeCompare(b.name, 'ru', { numeric: true })),
     teachers: [...teachers.rows].sort((a, b) => a.last_name.localeCompare(b.last_name, 'ru')),
@@ -366,7 +290,7 @@ export function WeekPage() {
   };
 
   return (
-    <DndContext sensors={sensors} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setDragging(null)}>
+    <WeekDnd lessonTypes={maps.lessonType} onDrop={onDrop}>
       <div className="page">
         <header className="page-header">
           <div>
@@ -379,18 +303,18 @@ export function WeekPage() {
           </div>
           <div className="page-header-actions">
             <div className="day-nav">
-              <Button variant="secondary" onClick={() => goWeek(-1)} aria-label="Предыдущая неделя">
+              <Button variant="secondary" onClick={() => setWeek(toIsoDate(addDays(fromIsoDate(weekStart), -7)))} aria-label="Предыдущая неделя">
                 <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
                   <path d="M9 2L4 7l5 5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
               </Button>
-              <Button variant="secondary" onClick={() => goWeek(1)} aria-label="Следующая неделя">
+              <Button variant="secondary" onClick={() => setWeek(toIsoDate(addDays(fromIsoDate(weekStart), 7)))} aria-label="Следующая неделя">
                 <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
                   <path d="M5 2l5 5-5 5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
               </Button>
               {weekStart !== defaultWeek() && (
-                <Button variant="ghost" onClick={() => setWeekStart(defaultWeek())}>
+                <Button variant="ghost" onClick={() => setWeek(defaultWeek())}>
                   Текущая неделя
                 </Button>
               )}
@@ -409,102 +333,28 @@ export function WeekPage() {
           </div>
         </header>
 
-        {department && course != null && (
-          <div className="week-filters">
-            <Segmented
-              label="Отделение"
-              value={department.id}
-              onChange={chooseDepartment}
-              options={departmentOptions.map((d) => ({ value: d.id, label: d.abbreviation }))}
-            />
-            <Segmented
-              label="Курс"
-              value={course}
-              onChange={chooseCourse}
-              options={courses.map((c) => ({ value: c, label: `${c} курс` }))}
-            />
-            <select
-              className="select week-group-select"
-              value={single?.id ?? ALL_GROUPS}
-              onChange={(e) => chooseGroup(Number(e.target.value))}
-              aria-label="Группа"
-            >
-              <option value={ALL_GROUPS}>Все группы курса</option>
-              {courseGroups.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.code}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
+        <GroupFilter filter={filter} onChange={() => setTarget(null)} />
 
         <div className="page-body week-body">
           <section className="page-content">
-            <div className={`day-bar ${hasSelection ? 'is-active' : ''}`} aria-live="polite">
-              {!hasSelection ? (
-                <>
-                  <p className="day-bar-hint">
-                    Отметьте дни в шапке, чтобы скопировать, очистить их или сменить сетку звонков. Shift + клик выбирает диапазон.
-                    {clipboard && ` В буфере: ${clipboard.label}.`}
-                  </p>
-                  <Button size="sm" className="day-bar-reset" onClick={copyWeekToNext} disabled={busy || shownLessons.length === 0}>
-                    Скопировать неделю на следующую
-                  </Button>
-                </>
-              ) : (
-                <>
-                  <span className="day-bar-selection">
-                    Выбрано: <b>{dayNames(selectedDates)}</b>
-                  </span>
-                  <div className="day-bar-actions">
-                    <Button size="sm" onClick={copyDays} disabled={busy}>
-                      Скопировать
-                    </Button>
-                    <ConfirmDelete
-                      onConfirm={clearDays}
-                      label={selectedDays.length === 1 ? 'Очистить день' : 'Очистить дни'}
-                      title={`Очистить ${selectedDays.length === 1 ? 'день' : 'дни'}: ${shownLabel}?`}
-                      text={`Будут удалены все пары (${shownLabel}) за ${dayNames(selectedDates)}: ${pairs(selectedLessons.length)}. Это действие нельзя отменить.`}
-                    />
-                    {clipboard && (
-                      <span className="day-bar-paste">
-                        <Button size="sm" variant="primary" onClick={paste} busy={busy}>
-                          Вставить с {WEEKDAYS_SHORT[weekdayIndex(fromIsoDate(dates[selectedDays[0]]))]}
-                        </Button>
-                        <span className="muted">{clipboard.label}</span>
-                        <label className="check">
-                          <input type="checkbox" checked={onlyEmpty} onChange={(e) => setOnlyEmpty(e.target.checked)} />
-                          Только в окна
-                        </label>
-                      </span>
-                    )}
-                    {bells.rows.length > 1 && (
-                      <label className="day-bar-bell" title="Сетка звонков на выбранные дни — общая для всех групп">
-                        Звонки
-                        <select
-                          className="select"
-                          value={selectedBell}
-                          disabled={busy}
-                          onChange={(e) => e.target.value && setBellForSelected(Number(e.target.value))}
-                        >
-                          {selectedBell === '' && <option value="">разные</option>}
-                          {bells.rows.map((b) => (
-                            <option key={b.id} value={b.id}>
-                              {b.name}
-                              {b.is_default ? ' (основная)' : ''}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                    )}
-                  </div>
-                  <Button size="sm" variant="ghost" onClick={() => setSelectedDays([])} className="day-bar-reset">
-                    Снять выделение
-                  </Button>
-                </>
-              )}
-            </div>
+            <DayBar
+              selectedDates={selectedDates}
+              selectedLessonCount={selectedLessons.length}
+              shownLabel={shownLabel}
+              clipboard={clipboard}
+              onlyEmpty={onlyEmpty}
+              bells={bells.rows}
+              selectedBell={selectedBell}
+              busy={busy}
+              canCopyWeek={shownLessons.length > 0}
+              onOnlyEmptyChange={setOnlyEmpty}
+              onCopy={copyDays}
+              onClear={clearDays}
+              onPaste={paste}
+              onSetBell={setBellForSelected}
+              onCopyWeek={copyWeekToNext}
+              onReset={() => setSelectedDays([])}
+            />
 
             {notice && (
               <div className="day-notice">
@@ -537,7 +387,7 @@ export function WeekPage() {
               <div className="sheet">
                 <Skeleton rows={6} />
               </div>
-            ) : shownGroups.length === 0 || rows.length === 0 ? (
+            ) : shownGroups.length === 0 || grid.rows.length === 0 ? (
               <div className="sheet">
                 <EmptyState title="Не хватает справочников">
                   Чтобы составлять расписание, добавьте отделения, специальности, группы и пары основной сетки звонков в
@@ -558,8 +408,8 @@ export function WeekPage() {
                       groupCode={g.code}
                       dates={dates}
                       today={today}
-                      slots={rows}
-                      slotAt={slotAt}
+                      slots={grid.rows}
+                      slotAt={grid.slotAt}
                       lessons={lessonsOf(g.id)}
                       teachers={week.teachers}
                       disciplines={maps.discipline}
@@ -595,53 +445,22 @@ export function WeekPage() {
               onClose={() => setTarget(null)}
             />
           ) : showConflicts ? (
-            <SidePanel
-              title="Конфликты аудиторий"
-              subtitle={conflicts.length ? `На этой неделе: ${conflicts.length}` : 'Ни одна аудитория не занята дважды'}
+            <ConflictsPanel
+              conflicts={conflicts}
+              slots={maps.slot}
+              classrooms={maps.classroom}
+              groups={maps.group}
+              disciplines={maps.discipline}
               onClose={() => setShowConflicts(false)}
-            >
-              {conflicts.length === 0 ? (
-                <EmptyState title="Всё сходится">
-                  Пересечения групп и преподавателей сервер не допускает, а аудитории на этой неделе не пересекаются.
-                </EmptyState>
-              ) : (
-                <ul className="conflict-list">
-                  {conflicts.map((c) => {
-                    const slot = maps.slot.get(c.lessons[0].timeslot_id);
-                    return (
-                      <li key={`${c.date}-${c.classroomId}-${c.lessons[0].id}`}>
-                        <button
-                          type="button"
-                          className="conflict-item"
-                          onClick={() => {
-                            // Показываем курс группы этой пары и открываем её.
-                            const lesson = c.lessons.find((l) => shownIds.has(l.group_id)) ?? c.lessons[0];
-                            const g = maps.group.get(lesson.group_id);
-                            if (g) {
-                              setDepartmentChoice(departmentOf(g) ?? null);
-                              setCourseChoice(g.course);
-                              setGroupChoice((prev) => (prev === ALL_GROUPS ? ALL_GROUPS : g.id));
-                            }
-                            setShowConflicts(false);
-                            setTarget({ kind: 'lesson', lesson });
-                          }}
-                        >
-                          <span className="conflict-where">
-                            {formatDayLong(c.date)}, {slot?.lesson_number} пара, {slot && hhmm(slot.start_time)}
-                          </span>
-                          <span className="conflict-what">Аудитория {maps.classroom.get(c.classroomId)?.name}</span>
-                          {c.lessons.map((l) => (
-                            <span key={l.id} className="conflict-reason">
-                              {maps.group.get(l.group_id)?.code}: {lessonName(l, maps.discipline)}
-                            </span>
-                          ))}
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </SidePanel>
+              onOpen={(c) => {
+                // Показываем курс группы этой пары и открываем её.
+                const lesson = c.lessons.find((l) => shownIds.has(l.group_id)) ?? c.lessons[0];
+                const g = maps.group.get(lesson.group_id);
+                if (g) filter.showGroupOf(g, !single);
+                setShowConflicts(false);
+                setTarget({ kind: 'lesson', lesson });
+              }}
+            />
           ) : (
             <WorkloadPalette
               title={single ? `Нагрузка ${single.code}` : `Нагрузка: ${shownLabel}`}
@@ -658,14 +477,6 @@ export function WeekPage() {
           )}
         </div>
       </div>
-
-      <DragOverlay dropAnimation={null}>
-        {dragging ? (
-          <div className="slip drag-overlay" style={typeColors(dragType)}>
-            <SlipBody name={dragging.label} type={dragType} />
-          </div>
-        ) : null}
-      </DragOverlay>
-    </DndContext>
+    </WeekDnd>
   );
 }

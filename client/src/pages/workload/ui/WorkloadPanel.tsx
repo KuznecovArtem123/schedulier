@@ -137,16 +137,14 @@ export function WorkloadPanel({ workload, balance, plan, lookups, defaults, onCl
 
   const select = (key: string, label: string, options: { id: number; label: string }[]) => (
     <Field label={label}>
-      {(id) => (
-        <select id={id} className="select" value={draft[key]} onChange={(e) => set(key, e.target.value)} required>
-          <option value="">Выберите</option>
-          {options.map((o) => (
-            <option key={o.id} value={o.id}>
-              {o.label}
-            </option>
-          ))}
-        </select>
-      )}
+      <select className="select" value={draft[key]} onChange={(e) => set(key, e.target.value)} required>
+        <option value="">Выберите</option>
+        {options.map((o) => (
+          <option key={o.id} value={o.id}>
+            {o.label}
+          </option>
+        ))}
+      </select>
     </Field>
   );
 
@@ -219,17 +217,14 @@ export function WorkloadPanel({ workload, balance, plan, lookups, defaults, onCl
             <div className="plan-hours-grid">
               {lookups.planTypes.map((t) => (
                 <Field key={t.id} label={t.name}>
-                  {(id) => (
-                    <input
-                      id={id}
-                      className="input"
-                      type="number"
-                      min={0}
-                      step={2}
-                      value={planValue(t.id)}
-                      onChange={(e) => setPlanDraft((p) => ({ ...p, [t.id]: e.target.value }))}
-                    />
-                  )}
+                  <input
+                    className="input"
+                    type="number"
+                    min={0}
+                    step={2}
+                    value={planValue(t.id)}
+                    onChange={(e) => setPlanDraft((p) => ({ ...p, [t.id]: e.target.value }))}
+                  />
                 </Field>
               ))}
             </div>

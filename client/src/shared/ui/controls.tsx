@@ -1,4 +1,4 @@
-import { useId, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import type { ButtonHTMLAttributes, ReactNode } from 'react';
 import './controls.css';
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
@@ -26,20 +26,16 @@ export function Button({ variant = 'secondary', size = 'md', busy, className, ch
 interface FieldProps {
   label: string;
   hint?: string;
-  children: (id: string) => ReactNode;
+  children: ReactNode;
 }
 
-/** Подпись + контрол. children получает id, чтобы связать label и поле. */
 export function Field({ label, hint, children }: FieldProps) {
-  const id = useId();
   return (
-    <div className="field">
-      <label htmlFor={id} className="field-label">
-        {label}
-      </label>
-      {children(id)}
+    <label className="field">
+      <span className="field-label">{label}</span>
+      {children}
       {hint && <span className="field-hint">{hint}</span>}
-    </div>
+    </label>
   );
 }
 
