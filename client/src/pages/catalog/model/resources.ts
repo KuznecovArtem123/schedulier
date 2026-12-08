@@ -24,7 +24,9 @@ export const CATALOG_SECTIONS: CatalogSection[] = [
         sort: (a, b) => num(a.course) - num(b.course) || str(a.code).localeCompare(str(b.code), 'ru'),
         bulkAction: {
           label: 'Перевести всех на следующий курс',
-          confirm: 'Повысить курс всем группам на 1? Обычно это делают раз в год, в начале учебного года.',
+          confirmTitle: 'Перевести все группы на следующий курс?',
+          confirmText:
+            'Курс каждой группы увеличится на 1, включая выпускные. Обычно это делают раз в год, в начале учебного года. Отменить можно только правкой курса вручную.',
           run: () => http('/catalog/student-groups/promote', { method: 'POST' }),
         },
         fields: [

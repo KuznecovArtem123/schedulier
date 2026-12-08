@@ -5,7 +5,7 @@ import { useCollection } from '@/shared/api/useCollection';
 import { useLookups } from '@/shared/api/useLookups';
 import { refLabel } from '@/shared/config/labels';
 import { formatDayShort, hhmm } from '@/shared/lib/date';
-import { Button, ConfirmDelete, EmptyState, Field, Notice, SidePanel, Skeleton } from '@/shared/ui';
+import { Button, ConfirmDelete, ConfirmDialog, EmptyState, Field, Notice, SidePanel, Skeleton } from '@/shared/ui';
 import type { FieldDef, ResourceDef } from '../model/types';
 import './ResourceEditor.css';
 
@@ -167,15 +167,17 @@ export function ResourceEditor({ def }: { def: ResourceDef }) {
   const [editing, setEditing] = useState<Row | 'new' | null>(null);
   const [query, setQuery] = useState('');
   const [bulkError, setBulkError] = useState<string | null>(null);
+  const [confirmingBulk, setConfirmingBulk] = useState(false);
 
   const runBulk = async () => {
-    if (!def.bulkAction || !window.confirm(def.bulkAction.confirm)) return;
+    if (!def.bulkAction) return;
     setBulkError(null);
     try {
       await def.bulkAction.run();
     } catch (e) {
       setBulkError(errorMessage(e));
     }
+    setConfirmingBulk(false);
     reload();
   };
 
@@ -207,7 +209,7 @@ export function ResourceEditor({ def }: { def: ResourceDef }) {
           </div>
           <div className="page-header-actions">
             {def.bulkAction && rows.length > 0 && (
-              <Button variant="secondary" onClick={runBulk}>
+              <Button variant="secondary" onClick={() => setConfirmingBulk(true)}>
                 {def.bulkAction.label}
               </Button>
             )}
@@ -220,6 +222,16 @@ export function ResourceEditor({ def }: { def: ResourceDef }) {
           <div className="resource-pad">
             <Notice tone="error">{bulkError}</Notice>
           </div>
+        )}
+        {confirmingBulk && def.bulkAction && (
+          <ConfirmDialog
+            title={def.bulkAction.confirmTitle}
+            confirmLabel={def.bulkAction.label}
+            onConfirm={runBulk}
+            onClose={() => setConfirmingBulk(false)}
+          >
+            {def.bulkAction.confirmText}
+          </ConfirmDialog>
         )}
 
         <div className="sheet">

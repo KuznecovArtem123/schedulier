@@ -34,6 +34,6 @@ export interface ResourceDef {
   sort?: (a: WithId & Record<string, unknown>, b: WithId & Record<string, unknown>) => number;
   /** Подсказка над формой редактирования. */
   editNote?: string;
-  /** Действие сразу над всеми записями (кнопка в шапке, с подтверждением). */
-  bulkAction?: { label: string; confirm: string; run: () => Promise<unknown> };
+  /** Действие сразу над всеми записями: кнопка в шапке и окно подтверждения. */
+  bulkAction?: { label: string; confirmTitle: string; confirmText: string; run: () => Promise<unknown> };
 }
