@@ -1,3 +1,4 @@
+import { http } from '@/shared/api/http';
 import type { ResourceDef } from '@/widgets/resource-editor';
 
 const str = (v: unknown) => String(v ?? '');
@@ -20,9 +21,15 @@ export const CATALOG_SECTIONS: CatalogSection[] = [
         addLabel: 'Добавить группу',
         newTitle: 'Новая группа',
         rowTitle: (r) => `Группа ${str(r.code)}`,
-        sort: (a, b) => str(a.code).localeCompare(str(b.code), 'ru'),
+        sort: (a, b) => num(a.course) - num(b.course) || str(a.code).localeCompare(str(b.code), 'ru'),
+        bulkAction: {
+          label: 'Перевести всех на следующий курс',
+          confirm: 'Повысить курс всем группам на 1? Обычно это делают раз в год, в начале учебного года.',
+          run: () => http('/catalog/student-groups/promote', { method: 'POST' }),
+        },
         fields: [
           { key: 'code', label: 'Код группы', kind: 'text', placeholder: 'ИС-21' },
+          { key: 'course', label: 'Курс', kind: 'number', align: 'right', defaultValue: 1 },
           { key: 'specialization_id', label: 'Специальность', kind: 'ref', ref: '/catalog/specializations' },
           { key: 'study_form_id', label: 'Форма обучения', kind: 'ref', ref: '/catalog/study-forms' },
           { key: 'size', label: 'Студентов', kind: 'number', align: 'right', defaultValue: 0 },

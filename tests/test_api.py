@@ -684,3 +684,22 @@ async def test_workload_hours_and_balance(client: AsyncClient):
     assert shared_lesson_balance.status_code == 200
     assert shared_lesson_balance.json()["completed_hours"]["practice"] == 0
     assert shared_lesson_balance.json()["remaining_hours"]["practice"] == 6
+
+
+@pytest.mark.asyncio
+async def test_group_course_edit_and_promote(client: AsyncClient):
+    first = await create_group(client, "course-1")
+    assert first["course"] == 1
+    second = await create_group(client, "course-2")
+
+    updated = await client.patch(f"{API}/catalog/student-groups/{second['id']}", json={"course": 3})
+    assert updated.status_code == 200
+    assert updated.json()["course"] == 3
+
+    invalid = await client.patch(f"{API}/catalog/student-groups/{second['id']}", json={"course": 0})
+    assert invalid.status_code == 422
+
+    promoted = await client.post(f"{API}/catalog/student-groups/promote")
+    assert promoted.status_code == 200
+    courses = {group["id"]: group["course"] for group in promoted.json()}
+    assert courses == {first["id"]: 2, second["id"]: 4}

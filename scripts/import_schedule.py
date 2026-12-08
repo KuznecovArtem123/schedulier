@@ -194,9 +194,13 @@ def parse(path: str) -> dict:
     for sheet_no, rows in enumerate(read_sheets(path)):
         columns: list[tuple[str, str, str]] = []  # (группа, колонка предмета, колонка аудитории)
         day = None
+        course = None  # «для студентов 2 курса отделения СПО»
         for r in sorted(rows):
             cells = {k: v.strip() for k, v in rows[r].items()}
             a, b, c, e = (cells.get(k, "") for k in "ABCE")
+
+            if course is None and (m := re.search(r"(\d+)\s+курса", a)):
+                course = int(m.group(1))
 
             if not data["department"] and (m := re.search(r"отделения\s+(\S+)", a)):
                 data["department"] = m.group(1)
@@ -205,7 +209,7 @@ def parse(path: str) -> dict:
                 header = [(col, *split_tail_parens(clean(cells[col]))) for col in "CE" if cells.get(col)]
                 if header and all(spec for _, _, spec in header):
                     for col, code, spec in header:
-                        data["groups"][code] = spec
+                        data["groups"][code] = {"speciality": spec, "course": course}
                     if len(header) == 2:
                         columns = [(header[0][1], "C", "D"), (header[1][1], "E", "F")]
                     else:
@@ -307,7 +311,8 @@ def import_schedule(api: Api, data: dict) -> None:
 
     specialities = {s["name"]: s for s in api.list("/catalog/specializations")}
     groups = {}
-    for code, spec_name in data["groups"].items():
+    for code, info in data["groups"].items():
+        spec_name = info["speciality"]
         if spec_name not in specialities:
             specialities[spec_name] = api.get_or_create(
                 "/catalog/specializations",
@@ -320,12 +325,21 @@ def import_schedule(api: Api, data: dict) -> None:
                 },
                 "специальность",
             )
-        groups[code] = api.get_or_create(
+        group = api.get_or_create(
             "/catalog/student-groups",
             {"code": code},
-            {"specialization_id": specialities[spec_name]["id"], "study_form_id": study_form["id"]},
+            {
+                "specialization_id": specialities[spec_name]["id"],
+                "study_form_id": study_form["id"],
+                "course": info["course"] or 1,
+            },
             "группа",
         )
+        # Курс из шапки файла актуальнее сохранённого.
+        if info["course"] and group.get("course") != info["course"]:
+            group = api.call("PATCH", f"/catalog/student-groups/{group['id']}", {"course": info["course"]})
+            print(f"  ~ группа {code}: {info['course']} курс")
+        groups[code] = group
 
     print("Сетки звонков")
     bell_by_date = import_bells(api, data["days"])
@@ -501,8 +515,8 @@ def main() -> None:
 
     data = parse(args.xlsx)
     print(f"Отделение {data['department']}, групп {len(data['groups'])}, занятий {len(data['lessons'])}")
-    for code, spec in data["groups"].items():
-        print(f"\n{code} ({spec})")
+    for code, info in data["groups"].items():
+        print(f"\n{code} ({info['speciality']}), {info['course'] or '?'} курс")
         for item in data["lessons"]:
             if item["group"] != code:
                 continue

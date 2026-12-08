@@ -91,6 +91,7 @@ class Group(Base):
     specialization_id: Mapped[int] = mapped_column(ForeignKey("specialization.id"))
     study_form_id: Mapped[int] = mapped_column(ForeignKey("study_form.id"))
     size: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    course: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
 
 
 class Classroom(Base):

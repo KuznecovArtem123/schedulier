@@ -1,6 +1,6 @@
 from datetime import date, time
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class ORMRead(BaseModel):
@@ -161,6 +161,7 @@ class GroupCreate(BaseModel):
     specialization_id: int
     study_form_id: int
     size: int = 0
+    course: int = Field(default=1, ge=1)
 
 
 class GroupUpdate(BaseModel):
@@ -168,6 +169,7 @@ class GroupUpdate(BaseModel):
     specialization_id: int | None = None
     study_form_id: int | None = None
     size: int | None = None
+    course: int | None = Field(default=None, ge=1)
 
 
 class GroupRead(ORMRead):
@@ -176,6 +178,7 @@ class GroupRead(ORMRead):
     specialization_id: int
     study_form_id: int
     size: int
+    course: int
 
 
 class ClassroomCreate(BaseModel):

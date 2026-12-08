@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.crud import build_crud_router
 from app.core.db import get_session
-from app.modules.catalog.service import protect_used_timeslot
+from app.modules.catalog.service import promote_groups, protect_used_timeslot
 from app.modules.catalog.models import (
     AcademicPeriod,
     BellSchedule,
@@ -98,6 +98,11 @@ for path, model, create_schema, read_schema, update_schema in _resources:
             before_update=update_guard,
         )
     )
+
+
+@router.post("/student-groups/promote", response_model=list[GroupRead], tags=["catalog"])
+async def promote_student_groups(session: AsyncSession = Depends(get_session)) -> list[Group]:
+    return await promote_groups(session)
 
 
 @router.get("/day-schedules", response_model=list[DayScheduleRead], tags=["catalog"])

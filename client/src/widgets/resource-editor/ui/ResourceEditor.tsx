@@ -166,6 +166,18 @@ export function ResourceEditor({ def }: { def: ResourceDef }) {
   const { lookups } = useLookups(refPaths);
   const [editing, setEditing] = useState<Row | 'new' | null>(null);
   const [query, setQuery] = useState('');
+  const [bulkError, setBulkError] = useState<string | null>(null);
+
+  const runBulk = async () => {
+    if (!def.bulkAction || !window.confirm(def.bulkAction.confirm)) return;
+    setBulkError(null);
+    try {
+      await def.bulkAction.run();
+    } catch (e) {
+      setBulkError(errorMessage(e));
+    }
+    reload();
+  };
 
   const tableFields = def.fields.filter((f) => f.inTable !== false);
 
@@ -193,10 +205,22 @@ export function ResourceEditor({ def }: { def: ResourceDef }) {
             <h2>{def.title}</h2>
             <p className="muted">{def.description}</p>
           </div>
-          <Button variant="primary" onClick={() => setEditing('new')}>
-            {def.addLabel}
-          </Button>
+          <div className="page-header-actions">
+            {def.bulkAction && rows.length > 0 && (
+              <Button variant="secondary" onClick={runBulk}>
+                {def.bulkAction.label}
+              </Button>
+            )}
+            <Button variant="primary" onClick={() => setEditing('new')}>
+              {def.addLabel}
+            </Button>
+          </div>
         </header>
+        {bulkError && (
+          <div className="resource-pad">
+            <Notice tone="error">{bulkError}</Notice>
+          </div>
+        )}
 
         <div className="sheet">
           {rows.length > 6 && (

@@ -27,7 +27,14 @@ export interface Specialization {
   study_weeks_count: number;
 }
 
-export interface Group { id: number; code: string; specialization_id: number; study_form_id: number; size: number }
+export interface Group {
+  id: number;
+  code: string;
+  specialization_id: number;
+  study_form_id: number;
+  size: number;
+  course: number;
+}
 
 export interface Classroom { id: number; seats: number; computers: number; name: string; is_active: boolean }
 
