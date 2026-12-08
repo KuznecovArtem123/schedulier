@@ -7,6 +7,7 @@ import { plural } from '../model/weekOps';
 
 export interface PaletteDragData {
   kind: 'workload';
+  group_id: number;
   workload_id: number;
   discipline_id: number;
   teacher_id: number;
@@ -36,7 +37,9 @@ function TypeChip({ data, type, remaining }: { data: PaletteDragData; type: Less
 }
 
 interface WorkloadPaletteProps {
-  groupCode: string | undefined;
+  title: string;
+  /** Код группы строки — когда в палитре несколько групп. */
+  groupLabel?: (groupId: number) => string;
   periodName: string | undefined;
   rows: Workload[];
   balances: Record<number, WorkloadBalance>;
@@ -49,7 +52,8 @@ interface WorkloadPaletteProps {
 }
 
 export function WorkloadPalette({
-  groupCode,
+  title,
+  groupLabel,
   periodName,
   rows,
   balances,
@@ -62,7 +66,7 @@ export function WorkloadPalette({
   return (
     <aside className="palette" aria-label="Нагрузка группы">
       <header className="palette-head">
-        <h2>Нагрузка {groupCode}</h2>
+        <h2>{title}</h2>
         <p className="muted">
           {periodName ? `${periodName}. ` : ''}Перетащите вид занятия в клетку, чтобы поставить пару.
         </p>
@@ -76,7 +80,7 @@ export function WorkloadPalette({
         </EmptyState>
       ) : rows.length === 0 ? (
         <EmptyState title="Нагрузка не распределена" action={<Link to="/workload">Открыть нагрузку</Link>}>
-          Для группы в этом семестре нет строк нагрузки. Пары можно ставить и вручную — кликом по клетке.
+          Для этих групп в семестре нет строк нагрузки. Пары можно ставить и вручную — кликом по клетке.
         </EmptyState>
       ) : (
         <ul className="palette-list">
@@ -89,7 +93,10 @@ export function WorkloadPalette({
             return (
               <li key={w.id} className="palette-row">
                 <div className="palette-row-head">
-                  <span className="palette-title">{discipline}</span>
+                  <span className="palette-title">
+                    {groupLabel && <span className="palette-group">{groupLabel(w.group_id)}</span>}
+                    {discipline}
+                  </span>
                   <span className="palette-meta">
                     {teacher ? teacherShortName(teacher) : '—'}
                     {count > 0 && `, на неделе ${count} ${plural(count, 'пара', 'пары', 'пар')}`}
@@ -108,6 +115,7 @@ export function WorkloadPalette({
                             remaining={b.remaining_hours[t.code] ?? 0}
                             data={{
                               kind: 'workload',
+                              group_id: w.group_id,
                               workload_id: w.id,
                               discipline_id: w.discipline_id,
                               teacher_id: w.teacher_id,

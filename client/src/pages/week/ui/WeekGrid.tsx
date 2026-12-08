@@ -12,6 +12,7 @@ export interface LessonDragData {
 }
 
 export interface CellDropData {
+  groupId: number;
   date: string;
   slotId: number;
 }
@@ -72,9 +73,9 @@ function LessonSlip({ lesson, type, name, room, teacher, isSelected, hasConflict
   );
 }
 
-function Cell({ date, slotId, isColSelected, children }: CellDropData & { isColSelected: boolean; children: ReactNode }) {
-  const data: CellDropData = { date, slotId };
-  const { isOver, setNodeRef } = useDroppable({ id: `cell-${date}-${slotId}`, data });
+function Cell({ groupId, date, slotId, isColSelected, children }: CellDropData & { isColSelected: boolean; children: ReactNode }) {
+  const data: CellDropData = { groupId, date, slotId };
+  const { isOver, setNodeRef } = useDroppable({ id: `cell-${groupId}-${date}-${slotId}`, data });
   return (
     <div ref={setNodeRef} className={`day-cell week-cell ${isOver ? 'is-drag-over' : ''} ${isColSelected ? 'is-col-selected' : ''}`}>
       {children}
@@ -83,6 +84,8 @@ function Cell({ date, slotId, isColSelected, children }: CellDropData & { isColS
 }
 
 interface WeekGridProps {
+  groupId: number;
+  groupCode: string;
   dates: string[];
   today: string;
   /** Строки сетки — пары самой длинной сетки звонков недели. */
@@ -105,6 +108,8 @@ interface WeekGridProps {
 }
 
 export function WeekGrid({
+  groupId,
+  groupCode,
   dates,
   today,
   slots,
@@ -132,7 +137,7 @@ export function WeekGrid({
         className={`board week-board ${isLoading ? 'is-loading' : ''}`}
         style={{ gridTemplateColumns: `var(--time-col) repeat(${dates.length}, minmax(150px, 1fr))` }}
         aria-busy={isLoading}
-        aria-label="Расписание группы на неделю"
+        aria-label={`Расписание группы ${groupCode} на неделю`}
       >
         <div className="wb-corner" aria-hidden="true">
           Пара
@@ -174,9 +179,9 @@ export function WeekGrid({
               if (!cellSlot) return <div key={date} className="day-cell week-cell" />;
               const here = at(date, cellSlot.id);
               const canAdd = here.length === 0 || here.every((l) => l.subgroup != null);
-              const isNew = newCell?.date === date && newCell.slotId === cellSlot.id;
+              const isNew = newCell?.groupId === groupId && newCell.date === date && newCell.slotId === cellSlot.id;
               return (
-                <Cell key={date} date={date} slotId={cellSlot.id} isColSelected={selectedDays.includes(i)}>
+                <Cell key={date} groupId={groupId} date={date} slotId={cellSlot.id} isColSelected={selectedDays.includes(i)}>
                   {here.map((l) => {
                     const name = lessonName(l, disciplines);
                     const list = teachers[l.id];
@@ -201,7 +206,7 @@ export function WeekGrid({
                     <button
                       type="button"
                       className={`slip is-empty day-add ${here.length ? 'is-compact' : ''} ${isNew ? 'is-selected' : ''}`}
-                      onClick={() => onOpenNew({ date, slotId: cellSlot.id })}
+                      onClick={() => onOpenNew({ groupId, date, slotId: cellSlot.id })}
                       aria-label={`${WEEKDAYS[weekdayIndex(fromIsoDate(date))]}, ${slot.lesson_number} пара: поставить занятие`}
                     >
                       <span className="slip-empty-label">{here.length ? 'Ещё подгруппа' : 'Окно'}</span>

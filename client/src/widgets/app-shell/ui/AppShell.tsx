@@ -4,8 +4,7 @@ import { Link } from '@/shared/ui';
 import './AppShell.css';
 
 const NAV = [
-  { to: '/', label: 'Неделя', match: (p: string) => p === '/' },
-  { to: '/day', label: 'День', match: (p: string) => p.startsWith('/day') },
+  { to: '/', label: 'Расписание', match: (p: string) => p === '/' },
   { to: '/workload', label: 'Нагрузка', match: (p: string) => p.startsWith('/workload') },
   { to: '/teachers', label: 'Преподаватели', match: (p: string) => p.startsWith('/teachers') },
   { to: '/catalog', label: 'Справочники', match: (p: string) => p.startsWith('/catalog') },

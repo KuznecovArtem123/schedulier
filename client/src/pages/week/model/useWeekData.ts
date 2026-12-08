@@ -14,15 +14,17 @@ interface WeekState {
 
 /**
  * Занятия всех групп за неделю (нужны для проверки аудиторий),
- * преподаватели занятий выбранной группы и сетки звонков по датам.
+ * преподаватели занятий показанных групп и сетки звонков по датам.
  */
-export function useWeekData(dates: string[], groupId: number | undefined, version: number) {
+export function useWeekData(dates: string[], groupIds: number[], version: number) {
   const datesKey = dates.join(',');
-  const key = `${datesKey}:${groupId}:${version}`;
+  const groupsKey = groupIds.join(',');
+  const key = `${datesKey}:${groupsKey}:${version}`;
   const [state, setState] = useState<WeekState | null>(null);
 
   useEffect(() => {
-    if (groupId == null) return;
+    if (!groupsKey) return;
+    const shown = new Set(groupsKey.split(',').map(Number));
     let cancelled = false;
     (async () => {
       try {
@@ -32,7 +34,7 @@ export function useWeekData(dates: string[], groupId: number | undefined, versio
           Promise.all(list.map((d) => scheduleApi.dayBell(d))),
         ]);
         const lessons = perDay.flat();
-        const own = lessons.filter((l) => l.group_id === groupId);
+        const own = lessons.filter((l) => shown.has(l.group_id));
         const lists = await Promise.all(own.map((l) => scheduleApi.lessonTeachers(l.id)));
         if (!cancelled) {
           setState({
@@ -50,7 +52,7 @@ export function useWeekData(dates: string[], groupId: number | undefined, versio
     return () => {
       cancelled = true;
     };
-  }, [key, datesKey, groupId]);
+  }, [key, datesKey, groupsKey]);
 
   const ready = state?.key === key;
   return {

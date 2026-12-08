@@ -5,6 +5,7 @@ import { deleteLesson } from '@/widgets/lesson-panel';
 
 /** Пара — по номеру: в дне, куда вставляют, может действовать другая сетка звонков. */
 export interface ClipLesson {
+  group_id: number;
   dayOffset: number;
   lesson_number: number;
   discipline_id: number | null;
@@ -19,6 +20,7 @@ export interface ClipLesson {
 export interface WeekClipboard {
   label: string;
   dayCount: number;
+  groupIds: number[];
   lessons: ClipLesson[];
 }
 
@@ -36,22 +38,23 @@ export function buildClipboard(
 ): WeekClipboard {
   const first = sourceDates[0];
   const offset = (d: string) => Math.round((new Date(`${d}T00:00:00`).getTime() - new Date(`${first}T00:00:00`).getTime()) / 86400000);
+  const copied = lessons.filter((l) => sourceDates.includes(l.date) && slotById.has(l.timeslot_id));
   return {
     label,
     dayCount: offset(sourceDates[sourceDates.length - 1]) + 1,
-    lessons: lessons
-      .filter((l) => sourceDates.includes(l.date) && slotById.has(l.timeslot_id))
-      .map((l) => ({
-        dayOffset: offset(l.date),
-        lesson_number: slotById.get(l.timeslot_id)!.lesson_number,
-        discipline_id: l.discipline_id,
-        lesson_type_id: l.lesson_type_id,
-        workload_id: l.workload_id,
-        classroom_id: l.classroom_id,
-        subgroup: l.subgroup,
-        display_name: l.display_name,
-        teachers: (teachers[l.id] ?? []).map((t) => ({ teacher_id: t.teacher_id, teacher_role_id: t.teacher_role_id })),
-      })),
+    groupIds: [...new Set(copied.map((l) => l.group_id))],
+    lessons: copied.map((l) => ({
+      group_id: l.group_id,
+      dayOffset: offset(l.date),
+      lesson_number: slotById.get(l.timeslot_id)!.lesson_number,
+      discipline_id: l.discipline_id,
+      lesson_type_id: l.lesson_type_id,
+      workload_id: l.workload_id,
+      classroom_id: l.classroom_id,
+      subgroup: l.subgroup,
+      display_name: l.display_name,
+      teachers: (teachers[l.id] ?? []).map((t) => ({ teacher_id: t.teacher_id, teacher_role_id: t.teacher_role_id })),
+    })),
   };
 }
 
@@ -66,27 +69,35 @@ async function createWithTeachers(
   return created;
 }
 
+interface PasteTarget {
+  /** targetDates[i] — дата для dayOffset = i. */
+  dates: string[];
+  /** Занятия групп, куда вставляют, на эти даты. */
+  existing: ApiLesson[];
+  mode: 'replace' | 'only-empty';
+  slotById: Map<number, TimeSlot>;
+  slotAt: (date: string, lessonNumber: number) => TimeSlot | undefined;
+  /** В какую группу вставить пары исходной группы; null — пропустить. */
+  groupOf: (sourceGroupId: number) => number | null;
+}
+
 /**
- * Вставляет занятия из буфера в группу, начиная с даты targetStart.
+ * Вставляет занятия из буфера, начиная с первой даты.
  * replace: сначала освобождает клетки, в которые что-то вставляется.
  */
-export async function pasteClipboard(
-  clip: WeekClipboard,
-  groupId: number,
-  targetDates: string[], // targetDates[i] — дата для dayOffset = i
-  existing: ApiLesson[], // занятия группы на эти даты
-  mode: 'replace' | 'only-empty',
-  slotById: Map<number, TimeSlot>,
-  slotAt: (date: string, lessonNumber: number) => TimeSlot | undefined,
-): Promise<OpResult & { skipped: number }> {
+export async function pasteClipboard(clip: WeekClipboard, target: PasteTarget): Promise<OpResult & { skipped: number }> {
+  const { dates, existing, mode, slotById, slotAt, groupOf } = target;
   const result = { done: 0, failed: [] as string[], skipped: 0 };
-  const items = clip.lessons.filter((l) => l.dayOffset < targetDates.length);
-  const cellOf = (l: ApiLesson) => `${l.date}|${slotById.get(l.timeslot_id)?.lesson_number}`;
+  const items = clip.lessons
+    .filter((l) => l.dayOffset < dates.length)
+    .map((l) => ({ ...l, group_id: groupOf(l.group_id) }))
+    .filter((l): l is ClipLesson => l.group_id != null);
+  const cellOf = (groupId: number, date: string, lessonNumber: number | undefined) => `${groupId}|${date}|${lessonNumber}`;
+  const lessonCell = (l: ApiLesson) => cellOf(l.group_id, l.date, slotById.get(l.timeslot_id)?.lesson_number);
 
   if (mode === 'replace') {
-    const targetCells = new Set(items.map((l) => `${targetDates[l.dayOffset]}|${l.lesson_number}`));
-    const toRemove = existing.filter((l) => targetCells.has(cellOf(l)));
-    for (const l of toRemove) {
+    const targetCells = new Set(items.map((l) => cellOf(l.group_id, dates[l.dayOffset], l.lesson_number)));
+    for (const l of existing.filter((x) => targetCells.has(lessonCell(x)))) {
       try {
         await deleteLesson(l.id);
       } catch (e) {
@@ -95,10 +106,10 @@ export async function pasteClipboard(
     }
   }
 
-  const occupied = new Set(mode === 'only-empty' ? existing.map(cellOf) : []);
+  const occupied = new Set(mode === 'only-empty' ? existing.map(lessonCell) : []);
   for (const item of items) {
-    const date = targetDates[item.dayOffset];
-    if (occupied.has(`${date}|${item.lesson_number}`)) {
+    const date = dates[item.dayOffset];
+    if (occupied.has(cellOf(item.group_id, date, item.lesson_number))) {
       result.skipped++;
       continue;
     }
@@ -110,7 +121,7 @@ export async function pasteClipboard(
     try {
       await createWithTeachers(
         {
-          group_id: groupId,
+          group_id: item.group_id,
           date,
           timeslot_id: slot.id,
           discipline_id: item.discipline_id,
