@@ -1,0 +1,231 @@
+/* ---------- Кнопки ---------- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid transparent;
+  border-radius: var(--r-ctl);
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.btn-md { height: 36px; padding: 0 14px; font-size: var(--fs-md); }
+.btn-sm { height: 30px; padding: 0 10px; font-size: var(--fs-sm); }
+
+.btn:disabled { cursor: not-allowed; opacity: 0.55; }
+.btn[aria-busy='true'] { cursor: progress; }
+
+.btn-primary { background: var(--violet); color: #fff; }
+.btn-primary:hover:not(:disabled) { background: var(--violet-strong); }
+
+.btn-secondary { background: var(--sheet); border-color: var(--rule-strong); color: var(--ink); }
+.btn-secondary:hover:not(:disabled) { border-color: var(--pencil-2); background: #fbfcfe; }
+
+.btn-ghost { background: transparent; color: var(--ink-2); }
+.btn-ghost:hover:not(:disabled) { background: rgba(79, 60, 201, 0.07); color: var(--violet); }
+
+.btn-danger { background: var(--margin); color: #fff; }
+.btn-danger:hover:not(:disabled) { background: #c23649; }
+
+.btn-ghost-danger { color: var(--pencil); }
+.btn-ghost-danger:hover:not(:disabled) { color: var(--margin); background: var(--margin-wash); }
+
+.confirm-delete { display: inline-flex; gap: 4px; }
+
+/* ---------- Поля ---------- */
+.field { display: flex; flex-direction: column; gap: 6px; }
+
+.field-label {
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--ink-2);
+}
+
+.field-hint { font-size: var(--fs-xs); color: var(--pencil); }
+
+.input,
+.select {
+  height: 38px;
+  width: 100%;
+  padding: 0 12px;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--r-ctl);
+  background: var(--sheet);
+  font-size: var(--fs-md);
+  transition: border-color 0.12s ease;
+}
+
+.select {
+  appearance: none;
+  padding-right: 32px;
+  background-image: linear-gradient(45deg, transparent 50%, var(--pencil) 50%),
+    linear-gradient(135deg, var(--pencil) 50%, transparent 50%);
+  background-position: calc(100% - 17px) 50%, calc(100% - 12px) 50%;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+}
+
+.input:hover, .select:hover { border-color: var(--pencil-2); }
+.input:focus-visible, .select:focus-visible { border-color: var(--violet); }
+.input::placeholder { color: var(--pencil-2); }
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-md);
+  cursor: pointer;
+}
+.check input { width: 16px; height: 16px; accent-color: var(--violet); margin: 0; }
+
+/* ---------- Сегментированный переключатель ---------- */
+.segmented {
+  display: inline-flex;
+  flex-wrap: wrap;
+  padding: 3px;
+  gap: 2px;
+  background: #eceff5;
+  border-radius: var(--r-ctl);
+}
+
+.segmented button {
+  height: 30px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--ink-2);
+}
+
+.segmented button:hover { color: var(--ink); }
+
+.segmented button.is-on {
+  background: var(--sheet);
+  color: var(--violet);
+  box-shadow: 0 1px 2px rgba(35, 32, 74, 0.12);
+}
+
+/* ---------- Сообщения ---------- */
+.notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: var(--r-ctl);
+  font-size: var(--fs-sm);
+}
+.notice-info { background: var(--violet-wash); color: var(--violet-strong); }
+.notice-error { background: var(--margin-wash); color: #a3263a; }
+
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 32px 24px;
+  color: var(--pencil);
+  max-width: 52ch;
+}
+.empty-state h3 { color: var(--ink); }
+
+.skeleton { display: flex; flex-direction: column; gap: 12px; padding: 20px 24px; }
+.skeleton span {
+  height: 14px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #eef1f6 0%, #f7f9fc 50%, #eef1f6 100%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+@keyframes shimmer { to { background-position: -200% 0; } }
+
+/* ---------- Лист бумаги и таблица ---------- */
+.sheet {
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-sheet);
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-md);
+}
+
+.data-table th {
+  text-align: left;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--pencil);
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--rule);
+  white-space: nowrap;
+}
+
+.data-table td {
+  padding: 10px 16px;
+  border-bottom: 1px solid #edf1f6;
+  vertical-align: middle;
+}
+
+.data-table tbody tr:last-child td { border-bottom: none; }
+.data-table tbody tr.is-clickable { cursor: pointer; }
+.data-table tbody tr.is-clickable:hover td { background: #fafbfe; }
+.data-table tbody tr.is-current td { background: var(--violet-wash); }
+.data-table .num { text-align: right; }
+.data-table .actions { text-align: right; white-space: nowrap; width: 1%; }
+
+.muted { color: var(--pencil); }
+
+.table-scroll { overflow-x: auto; }
+
+/* Первая ячейка строки — кнопка, чтобы строку можно было открыть с клавиатуры */
+.row-link {
+  padding: 0;
+  border: none;
+  background: none;
+  font-weight: 600;
+  text-align: left;
+  color: var(--ink);
+}
+.row-link:hover { color: var(--violet); }
+
+.resource-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--rule);
+  font-size: var(--fs-sm);
+}
+.resource-toolbar .input { max-width: 280px; height: 34px; }
+
+.resource-pad { padding: 16px; }
+
+/* ---------- Формы в боковой панели ---------- */
+.resource-form { display: flex; flex-direction: column; gap: 14px; }
+
+.teacher-form-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 11px;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.tag-ok { background: var(--ok-wash); color: var(--ok); }
+.tag-off { background: #eceef2; color: var(--pencil); }
+.tag-violet { background: var(--violet-wash); color: var(--violet); }

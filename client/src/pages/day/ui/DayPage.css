@@ -1,0 +1,12 @@
+/* Доска, листки, навигация по датам — в shared/ui/board.css. */
+.day-group {
+  align-self: end;
+  padding: 6px 10px 8px;
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+
+.day-empty-hint {
+  margin-top: 4px;
+  color: var(--pencil);
+}

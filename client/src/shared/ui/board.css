@@ -1,0 +1,221 @@
+/*
+ * Доска расписания: лежит прямо на тетрадной клетке.
+ * Красная линия полей отделяет номера пар от занятий — главный акцент интерфейса.
+ * Используется недельным шаблоном и расписанием на день.
+ */
+.board-scroll {
+  overflow-x: auto;
+  padding: 4px 4px 16px;
+  margin: 0 -4px;
+}
+
+.board {
+  --time-col: 72px;
+  --gap: 8px;
+  position: relative;
+  display: grid;
+  gap: var(--gap);
+}
+
+.board::before {
+  content: '';
+  position: absolute;
+  top: -10px;
+  bottom: -10px;
+  left: calc(var(--time-col) + var(--gap) / 2 - 1px);
+  width: 2px;
+  background: var(--margin);
+  opacity: 0.8;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.wb-row { display: contents; }
+
+.wb-corner {
+  align-self: end;
+  padding: 0 12px 8px 0;
+  text-align: right;
+  font-size: var(--fs-xs);
+  color: var(--pencil);
+}
+
+/* ---- Колонка пар ---- */
+.wb-time {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  padding: 6px 12px 0 0;
+}
+
+.wb-pair {
+  font-size: var(--fs-2xl);
+  font-weight: 600;
+  line-height: 1;
+  color: var(--violet);
+  margin-bottom: 6px;
+}
+
+.wb-clock {
+  font-size: var(--fs-xs);
+  line-height: 1.35;
+  color: var(--pencil);
+}
+
+/* ---- Листок занятия ---- */
+.slip {
+  position: relative;
+  min-height: 100px;
+  padding: 10px 12px;
+  border: 1px solid transparent;
+  border-radius: var(--r-slip);
+  background: var(--slip-bg);
+  cursor: pointer;
+  transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+
+.slip:not(.is-empty):hover {
+  border-color: color-mix(in srgb, var(--slip-fg) 40%, transparent);
+}
+
+.slip.is-empty {
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.6);
+  border: 1px dashed var(--rule-strong);
+}
+
+.slip.is-empty:hover {
+  border-color: var(--violet);
+  background: rgba(255, 255, 255, 0.9);
+}
+
+.slip.is-empty:hover .slip-empty-label { color: var(--violet); }
+
+.slip.is-col-selected {
+  outline: 2px solid rgba(79, 60, 201, 0.3);
+  outline-offset: 1px;
+}
+
+.slip.is-selected {
+  outline: 2px solid var(--violet);
+  outline-offset: 1px;
+}
+
+.slip.is-drag-over {
+  outline: 2px dashed var(--violet);
+  outline-offset: 1px;
+  background: var(--violet-wash);
+}
+
+.slip.has-conflict { border-color: var(--margin); }
+
+.slip-flag {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--margin);
+  box-shadow: 0 0 0 2px var(--sheet);
+}
+
+/* ---- Содержимое листка ---- */
+.slip-content {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  height: 100%;
+}
+
+.slip-title {
+  font-size: var(--fs-md);
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.slip-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  font-size: var(--fs-xs);
+  color: var(--ink-2);
+}
+
+.slip-type {
+  font-weight: 600;
+  color: var(--slip-fg, var(--violet));
+}
+
+.slip-teacher {
+  margin-top: auto;
+  font-size: var(--fs-xs);
+  color: var(--pencil);
+}
+
+.slip-empty-label {
+  font-size: var(--fs-sm);
+  color: var(--pencil-2);
+}
+
+.board { transition: opacity 0.15s ease; }
+.board.is-loading { opacity: 0.55; }
+
+/* ---- Клетка с одним или несколькими листками (подгруппы) ---- */
+.day-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 100px;
+}
+
+.day-slip {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  text-align: left;
+}
+
+.day-add {
+  flex: 1;
+  width: 100%;
+  min-height: 100px;
+}
+
+.day-add.is-compact {
+  flex: 0 0 auto;
+  min-height: 34px;
+  padding: 6px;
+}
+
+.slip-warn { color: #95570a; }
+
+/* ---- Навигация по датам ---- */
+.day-nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.day-nav .btn-secondary { width: 36px; padding: 0; }
+
+.day-date { width: 156px; }
+
+.day-notice { margin-bottom: 12px; }
+
+@media (max-width: 760px) {
+  .board { --time-col: 56px; }
+  .wb-pair { font-size: var(--fs-xl); }
+
+  /* Номера пар остаются видны при горизонтальной прокрутке */
+  .board .wb-time {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    background: var(--paper);
+  }
+}

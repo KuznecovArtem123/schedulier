@@ -28,6 +28,13 @@ services:
       - ./app:/app/app
       - ./alembic:/app/alembic
 
+  web:
+    build: ./client
+    depends_on:
+      - api
+    ports:
+      - "8081:80"
+
 volumes:
   postgres_data:
 
