@@ -1,0 +1,228 @@
+import { useState, type FormEvent } from 'react';
+import { errorMessage } from '@/shared/api/http';
+import type {
+  AcademicPeriod,
+  ControlForm,
+  Discipline,
+  Group,
+  Teacher,
+  Workload,
+  WorkloadBalance,
+} from '@/shared/api/types';
+import { teacherShortName } from '@/shared/config/labels';
+import { LESSON_TYPE_LABEL, PLAN_FIELDS } from '@/shared/config/lessonTypes';
+import { Button, ConfirmDelete, Field, Meter, Notice, SidePanel, Skeleton } from '@/shared/ui';
+
+export interface WorkloadLookups {
+  disciplines: Discipline[];
+  groups: Group[];
+  teachers: Teacher[];
+  periods: AcademicPeriod[];
+  controlForms: ControlForm[];
+}
+
+type Draft = Record<string, string>;
+
+function toDraft(w: Workload | null, defaults: Partial<Workload>): Draft {
+  const src = (w ?? defaults) as unknown as Record<string, unknown>;
+  const keys = ['discipline_id', 'group_id', 'teacher_id', 'academic_period_id', 'control_form_id', ...PLAN_FIELDS.map((p) => p.key)];
+  return Object.fromEntries(keys.map((k) => [k, src[k] == null ? (String(k).startsWith('plan_') ? '0' : '') : String(src[k])]));
+}
+
+function BalanceBreakdown({ balance }: { balance: WorkloadBalance }) {
+  const rows = PLAN_FIELDS.filter(({ type }) => balance.planned_hours[type] > 0 || balance.completed_hours[type] > 0);
+  return (
+    <div className="balance">
+      <div className="balance-total">
+        <span className="balance-big">{balance.completed_total}</span>
+        <span className="muted">из {balance.planned_total} ч выполнено</span>
+      </div>
+      <p className="balance-remaining">
+        {balance.remaining_total > 0
+          ? `Осталось провести ${balance.remaining_total} ч, это ${Math.ceil(balance.remaining_total / 2)} пар.`
+          : balance.remaining_total === 0
+            ? 'План выполнен полностью.'
+            : `Проведено сверх плана: ${-balance.remaining_total} ч.`}
+      </p>
+
+      <table className="balance-table">
+        <caption className="visually-hidden">Выполнение по видам занятий</caption>
+        <thead>
+          <tr>
+            <th>Вид занятий</th>
+            <th className="num">Часы</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(({ type }) => {
+            const planned = balance.planned_hours[type];
+            const done = balance.completed_hours[type];
+            return (
+              <tr key={type}>
+                <td>
+                  <span className="balance-type">{LESSON_TYPE_LABEL[type]}</span>
+                  <Meter value={done} max={planned} label={LESSON_TYPE_LABEL[type]} size="sm" />
+                </td>
+                <td className="num">
+                  {done} / {planned}
+                  {done > planned && <span className="over-label">сверх плана</span>}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <p className="field-hint">
+        Засчитываются пары с одним преподавателем, каждая — 2 часа. Защиты и кураторские часы в план не входят.
+      </p>
+    </div>
+  );
+}
+
+interface WorkloadPanelProps {
+  workload: Workload | null;
+  balance: WorkloadBalance | undefined;
+  lookups: WorkloadLookups;
+  defaults: Partial<Workload>;
+  onClose: () => void;
+  onSave: (payload: Omit<Workload, 'id'>) => Promise<void>;
+  onDelete?: () => Promise<void>;
+}
+
+export function WorkloadPanel({ workload, balance, lookups, defaults, onClose, onSave, onDelete }: WorkloadPanelProps) {
+  const [mode, setMode] = useState<'view' | 'edit'>(workload ? 'view' : 'edit');
+  const [draft, setDraft] = useState<Draft>(() => toDraft(workload, defaults));
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const set = (key: string, value: string) => setDraft((d) => ({ ...d, [key]: value }));
+  const name = (list: { id: number }[], id: number | undefined, fn: (r: never) => string) => {
+    const row = list.find((r) => r.id === id);
+    return row ? fn(row as never) : '—';
+  };
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const payload = Object.fromEntries(Object.entries(draft).map(([k, v]) => [k, Number(v || 0)])) as Omit<Workload, 'id'>;
+      await onSave(payload);
+      if (workload) setMode('view');
+      else onClose();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const title = workload
+    ? name(lookups.disciplines, workload.discipline_id, (d: Discipline) => d.name)
+    : 'Новая строка нагрузки';
+  const subtitle = workload
+    ? `${name(lookups.groups, workload.group_id, (g: Group) => g.code)}, ${name(lookups.teachers, workload.teacher_id, (t: Teacher) => teacherShortName(t))}`
+    : 'Нагрузка';
+
+  const select = (key: string, label: string, options: { id: number; label: string }[]) => (
+    <Field label={label}>
+      {(id) => (
+        <select id={id} className="select" value={draft[key]} onChange={(e) => set(key, e.target.value)} required>
+          <option value="">Выберите</option>
+          {options.map((o) => (
+            <option key={o.id} value={o.id}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      )}
+    </Field>
+  );
+
+  return (
+    <SidePanel
+      title={title}
+      subtitle={subtitle}
+      onClose={onClose}
+      footer={
+        mode === 'view' ? (
+          <>
+            <Button variant="secondary" onClick={() => setMode('edit')}>
+              Изменить план
+            </Button>
+            <span style={{ marginLeft: 'auto' }}>
+              {onDelete && (
+                <ConfirmDelete
+                  onConfirm={async () => {
+                    try {
+                      await onDelete();
+                      onClose();
+                    } catch (err) {
+                      setError(errorMessage(err));
+                    }
+                  }}
+                />
+              )}
+            </span>
+          </>
+        ) : (
+          <>
+            <Button type="submit" form="workload-form" variant="primary" busy={busy}>
+              {workload ? 'Сохранить план' : 'Добавить нагрузку'}
+            </Button>
+            {workload && (
+              <Button variant="ghost" onClick={() => setMode('view')}>
+                Отмена
+              </Button>
+            )}
+          </>
+        )
+      }
+    >
+      {error && (
+        <div style={{ marginBottom: 14 }}>
+          <Notice tone="error">{error}</Notice>
+        </div>
+      )}
+
+      {mode === 'view' ? (
+        balance ? <BalanceBreakdown balance={balance} /> : <Skeleton rows={4} />
+      ) : (
+        <form id="workload-form" className="resource-form" onSubmit={submit}>
+          {select('discipline_id', 'Дисциплина', lookups.disciplines.map((d) => ({ id: d.id, label: d.name })))}
+          <div className="teacher-form-row">
+            {select('group_id', 'Группа', lookups.groups.map((g) => ({ id: g.id, label: g.code })))}
+            {select('control_form_id', 'Контроль', lookups.controlForms.map((c) => ({ id: c.id, label: c.name })))}
+          </div>
+          {select(
+            'teacher_id',
+            'Преподаватель',
+            lookups.teachers.filter((t) => t.is_active || t.id === workload?.teacher_id).map((t) => ({ id: t.id, label: teacherShortName(t) })),
+          )}
+          {select('academic_period_id', 'Учебный период', lookups.periods.map((p) => ({ id: p.id, label: p.name })))}
+
+          <fieldset className="plan-hours">
+            <legend className="field-label">План, часов</legend>
+            <div className="plan-hours-grid">
+              {PLAN_FIELDS.map(({ key, type }) => (
+                <Field key={key} label={LESSON_TYPE_LABEL[type]}>
+                  {(id) => (
+                    <input
+                      id={id}
+                      className="input"
+                      type="number"
+                      min={0}
+                      step={2}
+                      value={draft[key]}
+                      onChange={(e) => set(key, e.target.value)}
+                    />
+                  )}
+                </Field>
+              ))}
+            </div>
+          </fieldset>
+        </form>
+      )}
+    </SidePanel>
+  );
+}

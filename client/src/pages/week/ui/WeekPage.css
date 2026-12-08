@@ -1,0 +1,250 @@
+/* Доска, листки и красная линия полей — в shared/ui/board.css. */
+
+/* ---- Заголовки дней ---- */
+.wb-day {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px 8px 10px;
+  border: none;
+  border-radius: var(--r-ctl);
+  background: transparent;
+  text-align: left;
+  color: var(--ink);
+}
+
+.wb-day:hover { background: rgba(79, 60, 201, 0.06); }
+
+.wb-day-text { display: flex; flex-direction: column; }
+.wb-day-full, .wb-day-short { font-size: var(--fs-md); font-weight: 600; }
+.wb-day-short { display: none; }
+.wb-day-date { font-size: var(--fs-xs); color: var(--pencil); }
+.wb-day.is-today .wb-day-date { color: var(--violet); font-weight: 600; }
+
+/* Квадратик-отметка: как клетка, которую закрашивают ручкой */
+.wb-day-mark {
+  width: 14px;
+  height: 14px;
+  margin-top: 3px;
+  flex-shrink: 0;
+  border: 1.5px solid var(--pencil-2);
+  border-radius: 3px;
+  background: var(--sheet);
+}
+
+.wb-day.is-day-selected { color: var(--violet); }
+
+.wb-day.is-day-selected .wb-day-mark {
+  border-color: var(--violet);
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2l2.3 2.3 4.7-5' fill='none' stroke='white' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    center / 10px no-repeat,
+    var(--violet);
+}
+
+.week-board { min-width: calc(var(--time-col) + 6 * 150px + 6 * var(--gap)); }
+
+/* ---- Клетки ---- */
+.week-cell { border-radius: var(--r-slip); }
+
+.week-cell.is-col-selected {
+  outline: 2px solid rgba(79, 60, 201, 0.3);
+  outline-offset: 2px;
+}
+
+.week-cell.is-drag-over {
+  outline: 2px dashed var(--violet);
+  outline-offset: 2px;
+  background: var(--violet-wash);
+}
+
+.draggable { cursor: grab; touch-action: none; }
+.draggable:active { cursor: grabbing; }
+
+.slip.drag-overlay {
+  width: 190px;
+  min-height: 72px;
+  cursor: grabbing;
+  transform: rotate(-1.5deg);
+  box-shadow: 0 18px 32px -14px rgba(35, 32, 74, 0.45);
+}
+
+.week-group-select { width: auto; min-width: 140px; }
+
+/* ---- Панель действий с днями ---- */
+.day-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  min-height: 46px;
+  padding: 6px 8px 6px 14px;
+  margin-bottom: 12px;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-sheet);
+  background: rgba(255, 255, 255, 0.85);
+  font-size: var(--fs-sm);
+}
+
+.day-bar.is-active {
+  border-color: rgba(79, 60, 201, 0.35);
+  background: var(--sheet);
+}
+
+.day-bar-hint { color: var(--pencil); }
+.day-bar-selection { color: var(--ink-2); }
+.day-bar-selection b { color: var(--violet); font-weight: 600; }
+
+.day-bar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.day-bar-paste {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding-left: 12px;
+  margin-left: 6px;
+  border-left: 1px solid var(--rule);
+}
+
+.day-bar-paste .check { font-size: var(--fs-sm); }
+.day-bar-reset { margin-left: auto; }
+
+/* ---- Кнопка и список конфликтов ---- */
+.conflicts-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--r-ctl);
+  background: var(--sheet);
+  font-size: var(--fs-md);
+  font-weight: 500;
+  color: var(--ok);
+}
+
+.conflicts-btn.has-conflicts { border-color: rgba(217, 71, 91, 0.45); color: #a3263a; }
+.conflicts-btn:hover { background: #fbfcfe; }
+
+.conflicts-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 11px;
+  background: var(--margin);
+  color: #fff;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+.conflict-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.conflict-item {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 10px 12px 10px 14px;
+  border: 1px solid var(--rule);
+  border-left: 2px solid var(--margin);
+  border-radius: var(--r-slip);
+  background: var(--sheet);
+  text-align: left;
+}
+
+.conflict-item:hover { background: var(--margin-wash); }
+.conflict-where { font-size: var(--fs-xs); color: var(--pencil); }
+.conflict-what { font-weight: 600; }
+.conflict-reason { font-size: var(--fs-sm); color: #a3263a; }
+
+/* ---- Палитра нагрузки ---- */
+.palette {
+  position: sticky;
+  top: 72px;
+  align-self: flex-start;
+  width: 340px;
+  flex-shrink: 0;
+  max-height: calc(100vh - 88px);
+  overflow-y: auto;
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-sheet);
+}
+
+.palette-head {
+  padding: 16px 18px 12px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.palette-head h2 { font-size: var(--fs-lg); }
+.palette-head p { margin-top: 4px; font-size: var(--fs-sm); }
+
+.palette-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.palette-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 18px 14px;
+  border-bottom: 1px solid #edf1f6;
+}
+
+.palette-row:last-child { border-bottom: none; }
+
+.palette-row-head { display: flex; flex-direction: column; }
+.palette-title { font-weight: 600; }
+.palette-meta { font-size: var(--fs-xs); color: var(--pencil); }
+
+.palette-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.palette-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: var(--r-slip);
+  background: var(--slip-bg);
+  font-size: var(--fs-xs);
+  color: var(--ink-2);
+  cursor: grab;
+  touch-action: none;
+}
+
+.palette-chip:hover { border-color: color-mix(in srgb, var(--slip-fg) 40%, transparent); }
+.palette-chip.is-done { opacity: 0.55; }
+.palette-chip.is-dragging { opacity: 0.3; }
+
+@media (max-width: 1100px) {
+  .week-body { flex-wrap: wrap; }
+  .week-body > .page-content { flex-basis: 100%; }
+  .palette { position: static; width: 100%; max-height: none; }
+}
+
+@media (max-width: 760px) {
+  .wb-day-full { display: none; }
+  .wb-day-short { display: inline; }
+}

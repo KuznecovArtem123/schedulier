@@ -1,0 +1,29 @@
+.teacher-disciplines {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.discipline-picker {
+  border: none;
+  margin: 0;
+  padding: 0;
+}
+
+.discipline-picker legend {
+  margin-bottom: 8px;
+  padding: 0;
+}
+
+.discipline-picker-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-ctl);
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.resource-toolbar .segmented { margin-left: auto; }

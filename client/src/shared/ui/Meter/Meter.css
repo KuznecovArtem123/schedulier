@@ -1,0 +1,20 @@
+.meter {
+  position: relative;
+  width: 100%;
+  border-radius: 4px;
+  background: #e8ecf3;
+  overflow: hidden;
+}
+
+.meter-sm { height: 6px; }
+.meter-md { height: 8px; }
+
+.meter-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 4px;
+  background: var(--violet);
+  transition: width 0.3s ease;
+}
+
+.meter.is-over .meter-fill { background: var(--margin); }

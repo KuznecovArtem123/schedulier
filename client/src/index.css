@@ -1,0 +1,142 @@
+/*
+ * Дизайн-токены.
+ * Образ: страница тетради в клетку, фиолетовые чернила и красная линия полей.
+ * Красная линия — единственный «громкий» элемент, всё остальное тихое.
+ */
+:root {
+  /* Бумага и чернила */
+  --paper: #f6f8fb;
+  --sheet: #ffffff;
+  --rule: #dde4ee;        /* линия клетки */
+  --rule-strong: #c7d1df;
+  --ink: #23204a;         /* основной текст: глубокие чернила, не чёрный */
+  --ink-2: #4a4870;
+  --pencil: #6b7088;      /* вторичный текст */
+  --pencil-2: #9aa0b4;
+  --violet: #4f3cc9;      /* фиолетовые чернила — акцент и действия */
+  --violet-strong: #3e2db0;
+  --violet-wash: #eeeafe;
+  --margin: #d9475b;      /* красная линия полей; ещё и цвет опасных действий */
+  --margin-wash: #fdecee;
+  --ok: #1f7a63;
+  --ok-wash: #e3f4ef;
+
+  /* Типы занятий: светлая заливка + насыщенный текст */
+  --t-lecture-bg: #eeeafe;            --t-lecture-fg: #4f3cc9;
+  --t-practice-bg: #e3f4ef;           --t-practice-fg: #1f7a63;
+  --t-lab-bg: #fdf1dc;                --t-lab-fg: #95570a;
+  --t-consultation-bg: #e4f0fb;       --t-consultation-fg: #2563a6;
+  --t-educational_practice-bg: #eef3df; --t-educational_practice-fg: #56661a;
+  --t-industrial_practice-bg: #f5e8f5;  --t-industrial_practice-fg: #873a8c;
+  --t-defense-bg: #fce7ea;            --t-defense-fg: #b4233c;
+  --t-curator_hour-bg: #eceef2;       --t-curator_hour-fg: #4a5068;
+
+  /* Шрифт и шкала (≈ 1.2) */
+  --font: 'Onest', 'Segoe UI', system-ui, sans-serif;
+  --fs-xs: 12px;
+  --fs-sm: 13px;
+  --fs-md: 14px;
+  --fs-lg: 16px;
+  --fs-xl: 20px;
+  --fs-2xl: 28px;
+
+  /* Радиусы по иерархии: листок в сетке, контрол, лист бумаги */
+  --r-slip: 4px;
+  --r-ctl: 6px;
+  --r-sheet: 10px;
+
+  --cell: 20px; /* шаг клетки */
+  --focus: 0 0 0 3px rgba(79, 60, 201, 0.28);
+
+  font-family: var(--font);
+  font-size: var(--fs-md);
+  line-height: 1.45;
+  color: var(--ink);
+  background: var(--paper);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  font-variant-numeric: tabular-nums;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  /* Тетрадь в клетку */
+  background-color: var(--paper);
+  background-image:
+    linear-gradient(var(--rule) 1px, transparent 1px),
+    linear-gradient(90deg, var(--rule) 1px, transparent 1px);
+  background-size: var(--cell) var(--cell);
+  background-position: -1px -1px;
+  background-attachment: fixed;
+}
+
+h1, h2, h3, h4, p {
+  margin: 0;
+}
+
+h1 {
+  font-size: var(--fs-2xl);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+h2 {
+  font-size: var(--fs-xl);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+}
+
+h3 {
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+
+::selection {
+  background: var(--violet-wash);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

@@ -1,0 +1,10 @@
+.resource-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 24px;
+  margin-bottom: 14px;
+}
+
+.resource-head p { margin-top: 4px; max-width: 64ch; }
