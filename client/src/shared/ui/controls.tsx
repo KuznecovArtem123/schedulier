@@ -1,4 +1,4 @@
-import { useId, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { useId, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import './controls.css';
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
@@ -43,10 +43,12 @@ export function Field({ label, hint, children }: FieldProps) {
   );
 }
 
+// T выводится только из value: иначе литералы из options расширяются до string
+// и onChange={setState} перестаёт подходить (зависит от версии TypeScript).
 interface SegmentedProps<T extends string | number> {
   value: T;
-  options: { value: T; label: string }[];
-  onChange: (value: T) => void;
+  options: { value: NoInfer<T>; label: string }[];
+  onChange: (value: NoInfer<T>) => void;
   label: string;
 }
 
@@ -66,43 +68,6 @@ export function Segmented<T extends string | number>({ value, options, onChange,
         </button>
       ))}
     </div>
-  );
-}
-
-/** Удаление в два нажатия, без модального окна. */
-export function ConfirmDelete({ onConfirm, label = 'Удалить' }: { onConfirm: () => Promise<void> | void; label?: string }) {
-  const [armed, setArmed] = useState(false);
-  const [busy, setBusy] = useState(false);
-
-  if (!armed) {
-    return (
-      <Button variant="ghost" size="sm" className="btn-ghost-danger" onClick={() => setArmed(true)}>
-        {label}
-      </Button>
-    );
-  }
-  return (
-    <span className="confirm-delete">
-      <Button
-        variant="danger"
-        size="sm"
-        busy={busy}
-        onClick={async () => {
-          setBusy(true);
-          try {
-            await onConfirm();
-          } finally {
-            setBusy(false);
-            setArmed(false);
-          }
-        }}
-      >
-        Да, удалить
-      </Button>
-      <Button variant="ghost" size="sm" onClick={() => setArmed(false)}>
-        Отмена
-      </Button>
-    </span>
   );
 }
 

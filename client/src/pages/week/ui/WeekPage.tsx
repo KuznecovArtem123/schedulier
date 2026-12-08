@@ -24,7 +24,7 @@ import type {
 } from '@/shared/api/types';
 import { useBalances } from '@/shared/api/useBalances';
 import { byId, useCollection } from '@/shared/api/useCollection';
-import { teacherShortName } from '@/shared/config/labels';
+import { lessonName, teacherShortName } from '@/shared/config/labels';
 import { lessonTypeShort, typeColors } from '@/shared/config/lessonTypes';
 import { WEEKDAYS_SHORT, addDays, formatDayLong, formatWeekRange, fromIsoDate, hhmm, startOfWeek, toIsoDate, weekdayIndex } from '@/shared/lib/date';
 import { Button, ConfirmDelete, EmptyState, Notice, Segmented, SidePanel, Skeleton } from '@/shared/ui';
@@ -41,7 +41,7 @@ import {
   plural,
   type WeekClipboard,
 } from '../model/weekOps';
-import { SlipBody, WeekGrid, lessonName, type CellDropData, type LessonDragData } from './WeekGrid';
+import { SlipBody, WeekGrid, type CellDropData, type LessonDragData } from './WeekGrid';
 import { WorkloadPalette, type PaletteDragData } from './WorkloadPalette';
 import './WeekPage.css';
 
@@ -183,6 +183,7 @@ export function WeekPage() {
   };
 
   const selectedDates = selectedDays.map((i) => dates[i]);
+  const selectedLessonsCount = groupLessons.filter((l) => selectedDates.includes(l.date)).length;
 
   const copyDays = () => {
     const dayNames = selectedDates.map((d) => WEEKDAYS_SHORT[weekdayIndex(fromIsoDate(d))]).join(', ');
@@ -362,7 +363,12 @@ export function WeekPage() {
                     <Button size="sm" onClick={copyDays} disabled={busy}>
                       Скопировать
                     </Button>
-                    <ConfirmDelete onConfirm={clearDays} label={selectedDays.length === 1 ? 'Очистить день' : 'Очистить дни'} />
+                    <ConfirmDelete
+                      onConfirm={clearDays}
+                      label={selectedDays.length === 1 ? 'Очистить день' : 'Очистить дни'}
+                      title={`Очистить ${selectedDays.length === 1 ? 'день' : 'дни'} у группы ${group?.code ?? ''}?`}
+                      text={`Будут удалены все пары группы за ${selectedDates.map((d) => WEEKDAYS_SHORT[weekdayIndex(fromIsoDate(d))]).join(', ')}: ${selectedLessonsCount} ${plural(selectedLessonsCount, 'пара', 'пары', 'пар')}. Это действие нельзя отменить.`}
+                    />
                     {clipboard && (
                       <span className="day-bar-paste">
                         <Button size="sm" variant="primary" onClick={paste} busy={busy}>

@@ -32,8 +32,6 @@
 .btn-ghost-danger { color: var(--pencil); }
 .btn-ghost-danger:hover:not(:disabled) { color: var(--margin); background: var(--margin-wash); }
 
-.confirm-delete { display: inline-flex; gap: 4px; }
-
 /* ---------- Поля ---------- */
 .field { display: flex; flex-direction: column; gap: 6px; }
 

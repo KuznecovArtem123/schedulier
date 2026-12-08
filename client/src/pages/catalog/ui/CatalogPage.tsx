@@ -1,4 +1,4 @@
-import { Link } from '@/shared/lib/router';
+import { Link } from '@/shared/ui';
 import { ResourceEditor } from '@/widgets/resource-editor';
 import { ALL_RESOURCES, CATALOG_SECTIONS } from '../model/resources';
 import './CatalogPage.css';

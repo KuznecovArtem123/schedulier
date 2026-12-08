@@ -102,7 +102,7 @@ function EditorPanel({ def, row, lookups, onClose, onSave, onDelete }: EditorPan
           <Button type="submit" form={formId} variant="primary" busy={busy}>
             {row ? 'Сохранить' : def.addLabel}
           </Button>
-          <span style={{ marginLeft: 'auto' }}>{row && onDelete && <ConfirmDelete onConfirm={remove} />}</span>
+          <span style={{ marginLeft: 'auto' }}>{row && onDelete && <ConfirmDelete onConfirm={remove} title={`Удалить «${def.rowTitle(row)}»?`} />}</span>
         </>
       }
     >

@@ -6,11 +6,17 @@ interface ConfirmDialogProps {
   title: string;
   children: ReactNode;
   confirmLabel: string;
+  /** Красная кнопка подтверждения — для удаления. */
+  danger?: boolean;
   onConfirm: () => Promise<void> | void;
   onClose: () => void;
 }
 
-export function ConfirmDialog({ title, children, confirmLabel, onConfirm, onClose }: ConfirmDialogProps) {
+/**
+ * Модальное подтверждение на нативном <dialog>: фон, Esc и фокус внутри окна даёт браузер.
+ * Рендерите только когда окно нужно показать.
+ */
+export function ConfirmDialog({ title, children, confirmLabel, danger, onConfirm, onClose }: ConfirmDialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [busy, setBusy] = useState(false);
@@ -34,6 +40,7 @@ export function ConfirmDialog({ title, children, confirmLabel, onConfirm, onClos
       className="confirm-dialog"
       aria-labelledby={titleId}
       onClose={onClose}
+      // Клик по затемнению (вне окна) закрывает диалог.
       onClick={(e) => e.target === ref.current && !busy && onClose()}
     >
       <h2 id={titleId}>{title}</h2>
@@ -42,10 +49,47 @@ export function ConfirmDialog({ title, children, confirmLabel, onConfirm, onClos
         <Button variant="ghost" onClick={onClose} disabled={busy}>
           Отмена
         </Button>
-        <Button variant="primary" onClick={confirm} busy={busy} autoFocus>
+        <Button variant={danger ? 'danger' : 'primary'} onClick={confirm} busy={busy} autoFocus>
           {confirmLabel}
         </Button>
       </div>
     </dialog>
+  );
+}
+
+interface ConfirmDeleteProps {
+  onConfirm: () => Promise<void> | void;
+  /** Текст кнопки и кнопки подтверждения в окне. */
+  label?: string;
+  title?: string;
+  text?: ReactNode;
+}
+
+/** Кнопка удаления, которая сначала спрашивает подтверждение в окне. */
+export function ConfirmDelete({ onConfirm, label = 'Удалить', title, text }: ConfirmDeleteProps) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button variant="ghost" size="sm" className="btn-ghost-danger" onClick={() => setOpen(true)}>
+        {label}
+      </Button>
+      {open && (
+        <ConfirmDialog
+          title={title ?? `${label}?`}
+          confirmLabel={label}
+          danger
+          onConfirm={async () => {
+            try {
+              await onConfirm();
+            } finally {
+              setOpen(false);
+            }
+          }}
+          onClose={() => setOpen(false)}
+        >
+          {text ?? 'Это действие нельзя отменить.'}
+        </ConfirmDialog>
+      )}
+    </>
   );
 }

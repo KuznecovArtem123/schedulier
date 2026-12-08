@@ -2,8 +2,7 @@ import { useDraggable } from '@dnd-kit/core';
 import type { Discipline, LessonType, Teacher, Workload, WorkloadBalance } from '@/shared/api/types';
 import { teacherShortName } from '@/shared/config/labels';
 import { lessonTypeShort, typeColors } from '@/shared/config/lessonTypes';
-import { Link } from '@/shared/lib/router';
-import { EmptyState, Meter, Skeleton } from '@/shared/ui';
+import { EmptyState, Link, Meter, Skeleton } from '@/shared/ui';
 import { plural } from '../model/weekOps';
 
 export interface PaletteDragData {

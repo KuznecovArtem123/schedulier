@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { Link, usePath } from '@/shared/lib/router';
+import { usePath } from '@/shared/lib/router';
+import { Link } from '@/shared/ui';
 import './AppShell.css';
 
 const NAV = [

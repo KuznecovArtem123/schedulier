@@ -1,5 +1,6 @@
 import type {
   AcademicPeriod,
+  ApiLesson,
   BellSchedule,
   Classroom,
   ControlForm,
@@ -45,6 +46,11 @@ export const REF_LABEL: Record<string, (row: WithId) => string> = {
   '/teachers/roles': (r) => (r as TeacherRole).name,
   '/teachers': (r) => teacherShortName(r as Teacher),
 };
+
+/** Название пары в сетке: подпись, иначе дисциплина. */
+export function lessonName(l: ApiLesson, disciplines: Map<number, Discipline>): string {
+  return l.display_name || (l.discipline_id != null ? disciplines.get(l.discipline_id)?.name : undefined) || 'Занятие';
+}
 
 export function refLabel(path: string, row: WithId | undefined): string {
   if (!row) return '—';

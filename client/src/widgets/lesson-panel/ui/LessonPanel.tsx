@@ -15,6 +15,7 @@ import type {
 import { teacherShortName } from '@/shared/config/labels';
 import { formatDayLong, hhmm } from '@/shared/lib/date';
 import { Button, ConfirmDelete, Field, Notice, SidePanel } from '@/shared/ui';
+import { deleteLesson } from '../model/deleteLesson';
 import './LessonPanel.css';
 
 export interface LessonLookups {
@@ -81,10 +82,6 @@ function initialDraft(target: LessonPanelTarget, defaultTypeId: number | undefin
   };
 }
 
-export function teacherDisplay(t: Pick<LessonTeacherDisplay, 'display_name' | 'last_name' | 'first_name' | 'patronymic'>) {
-  return t.display_name || `${t.last_name} ${t.first_name[0]}.${t.patronymic ? ` ${t.patronymic[0]}.` : ''}`;
-}
-
 function TeachersBlock({ lesson, teachers, onChanged }: { lesson: ApiLesson; teachers: Teacher[]; onChanged: () => void }) {
   const [list, setList] = useState<{ lessonId: number; rows: LessonTeacherDisplay[] } | null>(null);
   const [adding, setAdding] = useState('');
@@ -145,7 +142,7 @@ function TeachersBlock({ lesson, teachers, onChanged }: { lesson: ApiLesson; tea
           {rows.map((t) => (
             <li key={t.id}>
               <span>
-                <b>{teacherDisplay(t)}</b>
+                <b>{teacherShortName(t)}</b>
                 {t.teacher_role_name && <span className="muted"> {t.teacher_role_abbreviation ?? t.teacher_role_name}</span>}
               </span>
               <Button size="sm" variant="ghost" className="btn-ghost-danger" onClick={() => removeLink(t.id)}>
@@ -267,7 +264,7 @@ export function LessonPanel({ target, lookups, quickFill, onClose, onChanged }: 
           <Button type="submit" form="lesson-panel-form" variant="primary" busy={busy}>
             {lesson ? 'Сохранить' : 'Поставить пару'}
           </Button>
-          <span style={{ marginLeft: 'auto' }}>{lesson && <ConfirmDelete onConfirm={remove} label="Удалить пару" />}</span>
+          <span style={{ marginLeft: 'auto' }}>{lesson && <ConfirmDelete onConfirm={remove} label="Удалить пару" text={`${title}: ${subtitle}. Назначения преподавателей удалятся вместе с парой.`} />}</span>
         </>
       }
     >
@@ -411,11 +408,4 @@ export function LessonPanel({ target, lookups, quickFill, onClose, onChanged }: 
       {lesson && <TeachersBlock lesson={lesson} teachers={lookups.teachers} onChanged={onChanged} />}
     </SidePanel>
   );
-}
-
-/** Сначала снимает преподавателей: занятие с назначениями сервер удалить не даст. */
-export async function deleteLesson(lessonId: number) {
-  const links = await scheduleApi.lessonTeachers(lessonId);
-  await Promise.all(links.map((l) => resource.remove('/schedule/lesson-teachers', l.id)));
-  await resource.remove('/schedule/lessons', lessonId);
 }

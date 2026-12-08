@@ -3,7 +3,7 @@ import { useDraggable, useDroppable } from '@dnd-kit/core';
 import type { ApiLesson, Classroom, Discipline, LessonTeacherDisplay, LessonType, TimeSlot } from '@/shared/api/types';
 import { lessonTypeShort, typeColors } from '@/shared/config/lessonTypes';
 import { WEEKDAYS, WEEKDAYS_SHORT, formatDayShort, fromIsoDate, hhmm, weekdayIndex } from '@/shared/lib/date';
-import { teacherDisplay } from '@/widgets/lesson-panel';
+import { lessonName, teacherShortName } from '@/shared/config/labels';
 
 export interface LessonDragData {
   kind: 'lesson';
@@ -104,10 +104,6 @@ interface WeekGridProps {
   onOpenNew: (cell: CellDropData) => void;
 }
 
-export function lessonName(l: ApiLesson, disciplines: Map<number, Discipline>) {
-  return l.display_name || (l.discipline_id != null ? disciplines.get(l.discipline_id)?.name : undefined) || 'Занятие';
-}
-
 export function WeekGrid({
   dates,
   today,
@@ -185,7 +181,7 @@ export function WeekGrid({
                     const name = lessonName(l, disciplines);
                     const list = teachers[l.id];
                     const type = lessonTypes.get(l.lesson_type_id);
-                    const teacher = list === undefined ? null : list.length ? list.map(teacherDisplay).join(', ') : null;
+                    const teacher = list === undefined ? null : list.length ? list.map(teacherShortName).join(', ') : null;
                     return (
                       <LessonSlip
                         key={l.id}

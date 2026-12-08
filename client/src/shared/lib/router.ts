@@ -1,4 +1,4 @@
-import { useSyncExternalStore, type AnchorHTMLAttributes, type ReactNode } from 'react';
+import { useSyncExternalStore } from 'react';
 
 // Минимальный hash-роутер: приложение раздаётся как статика, серверных маршрутов нет.
 
@@ -18,17 +18,4 @@ export function usePath(): string {
 
 export function navigate(path: string) {
   window.location.hash = path;
-}
-
-interface LinkProps extends AnchorHTMLAttributes<HTMLAnchorElement> {
-  to: string;
-  children: ReactNode;
-}
-
-export function Link({ to, children, ...rest }: LinkProps) {
-  return (
-    <a href={`#${to}`} {...rest}>
-      {children}
-    </a>
-  );
 }

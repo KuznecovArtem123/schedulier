@@ -78,6 +78,8 @@ function TeacherPanel({
           <span style={{ marginLeft: 'auto' }}>
             {onDelete && (
               <ConfirmDelete
+                title={`Удалить преподавателя ${teacher ? teacherFullName(teacher) : ''}?`}
+                text="Если у преподавателя есть пары или нагрузка, сервер не даст его удалить — сначала снимите его с них."
                 onConfirm={async () => {
                   try {
                     await onDelete();

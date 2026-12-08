@@ -1,6 +1,7 @@
 import './board.css';
 
-export { Button, Field, Segmented, ConfirmDelete, Notice, EmptyState, Skeleton } from './controls';
+export { Button, Field, Segmented, Notice, EmptyState, Skeleton } from './controls';
 export { SidePanel } from './SidePanel';
-export { ConfirmDialog } from './ConfirmDialog/ConfirmDialog';
+export { ConfirmDelete, ConfirmDialog } from './ConfirmDialog/ConfirmDialog';
+export { Link } from './Link';
 export { Meter } from './Meter/Meter';

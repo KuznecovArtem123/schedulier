@@ -13,10 +13,11 @@ import type {
   TimeSlot,
 } from '@/shared/api/types';
 import { byId, useCollection } from '@/shared/api/useCollection';
+import { lessonName, teacherShortName } from '@/shared/config/labels';
 import { lessonTypeShort, typeColors } from '@/shared/config/lessonTypes';
 import { addDays, formatDayLong, fromIsoDate, hhmm, toIsoDate, weekdayIndex } from '@/shared/lib/date';
 import { Button, EmptyState, Notice, Segmented, Skeleton } from '@/shared/ui';
-import { LessonPanel, teacherDisplay, type LessonPanelTarget } from '@/widgets/lesson-panel';
+import { LessonPanel, type LessonPanelTarget } from '@/widgets/lesson-panel';
 import './DayPage.css';
 
 function defaultDate(): string {
@@ -66,7 +67,7 @@ function useDay(date: string, version: number) {
 
 function teacherLine(list: LessonTeacherDisplay[] | undefined) {
   if (!list?.length) return null;
-  return list.map(teacherDisplay).join(', ');
+  return list.map(teacherShortName).join(', ');
 }
 
 export function DayPage() {
@@ -218,7 +219,7 @@ export function DayPage() {
                       return (
                         <div key={g.id} className="day-cell">
                           {here.map((l) => {
-                            const name = l.display_name || disciplineById.get(l.discipline_id ?? -1)?.name || 'Занятие';
+                            const name = lessonName(l, disciplineById);
                             const room = l.classroom_id ? classroomById.get(l.classroom_id)?.name : null;
                             const teacher = teacherLine(day.teachers[l.id]);
                             const type = typeById.get(l.lesson_type_id);

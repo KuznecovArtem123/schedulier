@@ -164,6 +164,8 @@ export function WorkloadPanel({ workload, balance, plan, lookups, defaults, onCl
             <span style={{ marginLeft: 'auto' }}>
               {onDelete && (
                 <ConfirmDelete
+                  title={`Удалить нагрузку «${title}»?`}
+                  text="План часов удалится вместе со строкой. Пары в расписании останутся."
                   onConfirm={async () => {
                     try {
                       await onDelete();
