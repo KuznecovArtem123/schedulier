@@ -1,23 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useConnection } from './connection';
 import { errorMessage } from './http';
 import { resource } from './resource';
 import type { WithId } from './types';
 
 type Loaded<T> = { key: string; rows: T[]; error: string | null };
 
-/**
- * Загружает список ресурса и даёт мутации, которые сразу обновляют локальный список.
- * Ждёт, пока выяснится источник данных (API или демо).
- */
+/** Загружает список ресурса и даёт мутации, которые сразу обновляют локальный список. */
 export function useCollection<T extends WithId>(path: string) {
-  const mode = useConnection((s) => s.mode);
   const [version, setVersion] = useState(0);
-  const key = `${mode}:${path}:${version}`;
+  const key = `${path}:${version}`;
   const [loaded, setLoaded] = useState<Loaded<T> | null>(null);
 
   useEffect(() => {
-    if (mode === 'checking') return;
     let cancelled = false;
     resource
       .list<T>(path)
@@ -26,7 +20,7 @@ export function useCollection<T extends WithId>(path: string) {
     return () => {
       cancelled = true;
     };
-  }, [key, mode, path]);
+  }, [key, path]);
 
   const isLoading = !loaded || loaded.key !== key;
   // Пока идёт перезагрузка, показываем прежние строки, чтобы таблица не мигала.

@@ -1,24 +1,15 @@
 import { useEffect, useState } from 'react';
-import { useConnection } from './connection';
 import { errorMessage } from './http';
 import { workloadApi } from './resource';
 import type { Workload, WorkloadBalance } from './types';
 
 /**
  * Баланс выполнения для каждой строки нагрузки.
- * refreshKey меняют после правок расписания, чтобы пересчитать проведённые часы.
+ * refreshKey меняют после правок плана или расписания, чтобы пересчитать часы.
  */
 export function useBalances(rows: Workload[], refreshKey: number | string = 0) {
-  const mode = useConnection((s) => s.mode);
   const ids = rows.map((r) => r.id).join(',');
-  // Изменение плана в строке тоже влияет на баланс — учитываем его в ключе.
-  const fingerprint = rows
-    .map(
-      (r) =>
-        `${r.id}:${r.plan_lectures}-${r.plan_practices}-${r.plan_labs}-${r.plan_consultations}-${r.plan_educational_practice}-${r.plan_industrial_practice}:${r.teacher_id}:${r.group_id}:${r.discipline_id}:${r.academic_period_id}`,
-    )
-    .join('|');
-  const key = `${mode}:${refreshKey}:${fingerprint}`;
+  const key = `${refreshKey}:${ids}`;
   const [state, setState] = useState<{ key: string; map: Record<number, WorkloadBalance>; error: string | null }>({
     key: '',
     map: {},
@@ -26,7 +17,7 @@ export function useBalances(rows: Workload[], refreshKey: number | string = 0) {
   });
 
   useEffect(() => {
-    if (mode === 'checking' || !ids) return;
+    if (!ids) return;
     let cancelled = false;
     const list = ids.split(',').map(Number);
     Promise.all(list.map((id) => workloadApi.balance(id)))
@@ -37,7 +28,7 @@ export function useBalances(rows: Workload[], refreshKey: number | string = 0) {
     return () => {
       cancelled = true;
     };
-  }, [key, mode, ids]);
+  }, [key, ids]);
 
   return { balances: state.map, error: state.error, isLoading: state.key !== key && Boolean(ids) };
 }

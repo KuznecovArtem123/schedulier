@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useConnection } from '@/shared/api/connection';
 import { errorMessage } from '@/shared/api/http';
 import { scheduleApi } from '@/shared/api/resource';
 import type {
@@ -9,11 +8,12 @@ import type {
   Discipline,
   Group,
   LessonTeacherDisplay,
+  LessonType,
   Teacher,
   TimeSlot,
 } from '@/shared/api/types';
 import { byId, useCollection } from '@/shared/api/useCollection';
-import { LESSON_TYPE_SHORT, LESSON_TYPE_LABEL, typeColors } from '@/shared/config/lessonTypes';
+import { lessonTypeShort, typeColors } from '@/shared/config/lessonTypes';
 import { addDays, formatDayLong, fromIsoDate, hhmm, toIsoDate, weekdayIndex } from '@/shared/lib/date';
 import { Button, EmptyState, Notice, Segmented, Skeleton } from '@/shared/ui';
 import { LessonPanel, teacherDisplay, type LessonPanelTarget } from '@/widgets/lesson-panel';
@@ -25,36 +25,38 @@ function defaultDate(): string {
 }
 
 function useDay(date: string, version: number) {
-  const mode = useConnection((s) => s.mode);
-  const key = `${mode}:${date}:${version}`;
+  const key = `${date}:${version}`;
   const [state, setState] = useState<{
     key: string;
+    ownBellId: number | null;
     lessons: ApiLesson[];
     teachers: Record<number, LessonTeacherDisplay[]>;
     error: string | null;
   } | null>(null);
 
   useEffect(() => {
-    if (mode === 'checking') return;
     let cancelled = false;
     (async () => {
       try {
-        const lessons = await scheduleApi.day(date);
+        const [ownBellId, lessons] = await Promise.all([scheduleApi.dayBell(date), scheduleApi.day(date)]);
         const lists = await Promise.all(lessons.map((l) => scheduleApi.lessonTeachers(l.id)));
         if (!cancelled) {
-          setState({ key, lessons, teachers: Object.fromEntries(lessons.map((l, i) => [l.id, lists[i]])), error: null });
+          const teachers = Object.fromEntries(lessons.map((l, i) => [l.id, lists[i]]));
+          setState({ key, ownBellId, lessons, teachers, error: null });
         }
       } catch (e) {
-        if (!cancelled) setState({ key, lessons: [], teachers: {}, error: errorMessage(e) });
+        if (!cancelled) setState({ key, ownBellId: null, lessons: [], teachers: {}, error: errorMessage(e) });
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [key, mode, date]);
+  }, [key, date]);
 
   const ready = state?.key === key;
   return {
+    /** Сетка, назначенная именно на эту дату (null — основная). */
+    ownBellId: ready ? (state?.ownBellId ?? null) : null,
     lessons: state?.lessons ?? [],
     teachers: state?.teachers ?? {},
     isLoading: !ready,
@@ -70,18 +72,21 @@ function teacherLine(list: LessonTeacherDisplay[] | undefined) {
 export function DayPage() {
   const [date, setDate] = useState(defaultDate);
   const [version, setVersion] = useState(0);
-  const [bellChoice, setBellChoice] = useState<number | null>(null);
+  const [bellError, setBellError] = useState<string | null>(null);
   const [target, setTarget] = useState<LessonPanelTarget | null>(null);
 
-  const groups = useCollection<Group>('/catalog/groups');
+  const groups = useCollection<Group>('/catalog/student-groups');
   const slots = useCollection<TimeSlot>('/catalog/timeslots');
   const bells = useCollection<BellSchedule>('/catalog/bell-schedules');
   const disciplines = useCollection<Discipline>('/catalog/disciplines');
   const classrooms = useCollection<Classroom>('/catalog/classrooms');
   const teachers = useCollection<Teacher>('/teachers');
+  const lessonTypes = useCollection<LessonType>('/catalog/lesson-types');
   const day = useDay(date, version);
 
-  const bellId = bellChoice ?? bells.rows.find((b) => b.is_default)?.id ?? bells.rows[0]?.id;
+  // Сервер отдаёт занятия только из сетки этой даты: назначенной на день или основной.
+  const defaultBellId = bells.rows.find((b) => b.is_default)?.id;
+  const bellId = day.ownBellId ?? defaultBellId;
   const rows = useMemo(
     () => slots.rows.filter((s) => s.bell_schedule_id === bellId).sort((a, b) => a.lesson_number - b.lesson_number),
     [slots.rows, bellId],
@@ -89,9 +94,7 @@ export function DayPage() {
   const columns = useMemo(() => [...groups.rows].sort((a, b) => a.code.localeCompare(b.code, 'ru')), [groups.rows]);
   const disciplineById = useMemo(() => byId(disciplines.rows), [disciplines.rows]);
   const classroomById = useMemo(() => byId(classrooms.rows), [classrooms.rows]);
-
-  const rowIds = new Set(rows.map((r) => r.id));
-  const offGrid = day.lessons.filter((l) => !rowIds.has(l.timeslot_id));
+  const typeById = useMemo(() => byId(lessonTypes.rows), [lessonTypes.rows]);
 
   const lessonsAt = (groupId: number, slotId: number) =>
     day.lessons
@@ -105,6 +108,17 @@ export function DayPage() {
 
   const isLoadingStructure = (groups.isLoading && !groups.rows.length) || (slots.isLoading && !slots.rows.length);
   const refresh = () => setVersion((v) => v + 1);
+
+  const changeBell = async (id: number) => {
+    setTarget(null);
+    setBellError(null);
+    try {
+      await scheduleApi.setDayBell(date, id === defaultBellId ? null : id, day.ownBellId != null);
+    } catch (e) {
+      setBellError(errorMessage(e));
+    }
+    refresh();
+  };
   const totalLessons = day.lessons.length;
 
   return (
@@ -144,7 +158,7 @@ export function DayPage() {
             <Segmented
               label="Сетка звонков"
               value={bellId}
-              onChange={setBellChoice}
+              onChange={changeBell}
               options={bells.rows.map((b) => ({ value: b.id, label: b.name }))}
             />
           )}
@@ -160,11 +174,9 @@ export function DayPage() {
               </Notice>
             </div>
           )}
-          {offGrid.length > 0 && (
+          {bellError && (
             <div className="day-notice">
-              <Notice>
-                Ещё {offGrid.length} зан. стоят в парах другой сетки звонков. Переключите сетку, чтобы их увидеть.
-              </Notice>
+              <Notice tone="error">Не удалось сменить сетку звонков. {bellError}</Notice>
             </div>
           )}
 
@@ -209,20 +221,21 @@ export function DayPage() {
                             const name = l.display_name || disciplineById.get(l.discipline_id ?? -1)?.name || 'Занятие';
                             const room = l.classroom_id ? classroomById.get(l.classroom_id)?.name : null;
                             const teacher = teacherLine(day.teachers[l.id]);
+                            const type = typeById.get(l.lesson_type_id);
                             const isCurrent = target?.kind === 'lesson' && target.lesson.id === l.id;
                             return (
                               <button
                                 key={l.id}
                                 type="button"
                                 className={`slip day-slip ${isCurrent ? 'is-selected' : ''}`}
-                                style={typeColors(l.lesson_type)}
+                                style={typeColors(type)}
                                 onClick={() => setTarget({ kind: 'lesson', lesson: l })}
-                                aria-label={`${g.code}, ${slot.lesson_number} пара: ${name}, ${LESSON_TYPE_LABEL[l.lesson_type]}`}
+                                aria-label={`${g.code}, ${slot.lesson_number} пара: ${name}, ${type?.name ?? ''}`}
                               >
                                 <span className="slip-content">
                                   <span className="slip-title">{name}</span>
                                   <span className="slip-meta">
-                                    <span className="slip-type">{LESSON_TYPE_SHORT[l.lesson_type]}</span>
+                                    <span className="slip-type">{lessonTypeShort(type)}</span>
                                     {room && <span>ауд. {room}</span>}
                                     {l.subgroup && <span>подгр. {l.subgroup}</span>}
                                   </span>
@@ -271,6 +284,7 @@ export function DayPage() {
               disciplines: [...disciplines.rows].sort((a, b) => a.name.localeCompare(b.name, 'ru')),
               classrooms: [...classrooms.rows].sort((a, b) => a.name.localeCompare(b.name, 'ru', { numeric: true })),
               teachers: [...teachers.rows].sort((a, b) => a.last_name.localeCompare(b.last_name, 'ru')),
+              lessonTypes: lessonTypes.rows,
             }}
             onClose={() => setTarget(null)}
             onChanged={refresh}

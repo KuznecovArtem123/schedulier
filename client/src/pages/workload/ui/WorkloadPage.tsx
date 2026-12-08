@@ -1,17 +1,20 @@
 import { useMemo, useState } from 'react';
-import type { AcademicPeriod, ControlForm, Discipline, Group, Teacher, Workload } from '@/shared/api/types';
+import type { AcademicPeriod, ControlForm, Discipline, Group, LessonType, Teacher, Workload, WorkloadHours } from '@/shared/api/types';
 import { useBalances } from '@/shared/api/useBalances';
 import { byId, useCollection } from '@/shared/api/useCollection';
 import { teacherShortName } from '@/shared/config/labels';
+import { NON_COUNTED_CODES } from '@/shared/config/lessonTypes';
 import { toIsoDate } from '@/shared/lib/date';
 import { Button, EmptyState, Field, Meter, Notice, Skeleton } from '@/shared/ui';
-import { WorkloadPanel } from './WorkloadPanel';
+import { WorkloadPanel, type Plan } from './WorkloadPanel';
 import './WorkloadPage.css';
 
 export function WorkloadPage() {
   const workload = useCollection<Workload>('/workload');
+  const hours = useCollection<WorkloadHours>('/workload/hours');
+  const lessonTypes = useCollection<LessonType>('/catalog/lesson-types');
   const disciplines = useCollection<Discipline>('/catalog/disciplines');
-  const groups = useCollection<Group>('/catalog/groups');
+  const groups = useCollection<Group>('/catalog/student-groups');
   const teachers = useCollection<Teacher>('/teachers');
   const periods = useCollection<AcademicPeriod>('/catalog/academic-periods');
   const controlForms = useCollection<ControlForm>('/catalog/control-forms');
@@ -20,6 +23,7 @@ export function WorkloadPage() {
   const [groupId, setGroupId] = useState<number | 0>(0);
   const [teacherId, setTeacherId] = useState<number | 0>(0);
   const [editing, setEditing] = useState<Workload | 'new' | null>(null);
+  const [version, setVersion] = useState(0);
 
   // По умолчанию — семестр, в который попадает сегодняшняя дата.
   const today = toIsoDate(new Date());
@@ -48,7 +52,22 @@ export function WorkloadPage() {
     [workload.rows, periodId, groupId, teacherId, maps.group, maps.discipline],
   );
 
-  const { balances, error: balanceError } = useBalances(visible);
+  const { balances, error: balanceError } = useBalances(visible, version);
+
+  const planTypes = useMemo(() => lessonTypes.rows.filter((t) => !NON_COUNTED_CODES.has(t.code)), [lessonTypes.rows]);
+  const planOf = (workloadId: number): Plan =>
+    Object.fromEntries(hours.rows.filter((h) => h.workload_id === workloadId).map((h) => [h.lesson_type_id, h.hours]));
+
+  /** Приводит строки /workload/hours к плану: создаёт, меняет или удаляет по виду занятий. */
+  const savePlan = async (workloadId: number, plan: Plan) => {
+    const existing = hours.rows.filter((h) => h.workload_id === workloadId);
+    for (const [typeId, value] of Object.entries(plan)) {
+      const row = existing.find((h) => h.lesson_type_id === Number(typeId));
+      if (row && value === 0) await hours.remove(row.id);
+      else if (row && row.hours !== value) await hours.update(row.id, { hours: value });
+      else if (!row && value > 0) await hours.create({ workload_id: workloadId, lesson_type_id: Number(typeId), hours: value });
+    }
+  };
 
   const totals = visible.reduce(
     (acc, w) => {
@@ -227,12 +246,14 @@ export function WorkloadPage() {
             key={current ? current.id : 'new'}
             workload={current}
             balance={current ? balances[current.id] : undefined}
+            plan={current ? planOf(current.id) : {}}
             lookups={{
               disciplines: [...disciplines.rows].sort((a, b) => a.name.localeCompare(b.name, 'ru')),
               groups: groups.rows,
               teachers: teachers.rows,
               periods: sortedPeriods,
               controlForms: controlForms.rows,
+              planTypes,
             }}
             defaults={{
               academic_period_id: periodId || undefined,
@@ -240,15 +261,20 @@ export function WorkloadPage() {
               teacher_id: teacherId || undefined,
             }}
             onClose={() => setEditing(null)}
-            onSave={async (payload) => {
-              if (current) {
-                const updated = await workload.update(current.id, payload);
-                setEditing(updated);
-              } else {
-                await workload.create(payload);
-              }
+            onSave={async (payload, plan) => {
+              const saved = current ? await workload.update(current.id, payload) : await workload.create(payload);
+              await savePlan(saved.id, plan);
+              setVersion((v) => v + 1);
+              if (current) setEditing(saved);
             }}
-            onDelete={current ? () => workload.remove(current.id) : undefined}
+            onDelete={
+              current
+                ? async () => {
+                    await workload.remove(current.id);
+                    hours.reload(); // часы строки сервер удаляет каскадом
+                  }
+                : undefined
+            }
           />
         )}
       </div>

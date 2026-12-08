@@ -6,6 +6,7 @@ import type {
   Department,
   Discipline,
   Group,
+  LessonType,
   Specialization,
   StudyForm,
   Teacher,
@@ -33,7 +34,8 @@ export const REF_LABEL: Record<string, (row: WithId) => string> = {
   '/catalog/control-forms': (r) => (r as ControlForm).name,
   '/catalog/academic-periods': (r) => (r as AcademicPeriod).name,
   '/catalog/specializations': (r) => `${(r as Specialization).code} ${(r as Specialization).name}`,
-  '/catalog/groups': (r) => (r as Group).code,
+  '/catalog/lesson-types': (r) => (r as LessonType).name,
+  '/catalog/student-groups': (r) => (r as Group).code,
   '/catalog/classrooms': (r) => (r as Classroom).name,
   '/catalog/bell-schedules': (r) => (r as BellSchedule).name,
   '/catalog/timeslots': (r) => {

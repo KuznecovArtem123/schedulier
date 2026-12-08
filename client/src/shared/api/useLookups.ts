@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { useConnection } from './connection';
 import { errorMessage } from './http';
 import { resource } from './resource';
 import type { WithId } from './types';
@@ -8,15 +7,12 @@ type Lookups = Record<string, WithId[]>;
 
 /** Параллельно загружает несколько справочников для подписей и выпадающих списков. */
 export function useLookups(paths: string[]) {
-  const mode = useConnection((s) => s.mode);
-  const pathsKey = paths.join('|');
-  const key = `${mode}:${pathsKey}`;
+  const key = paths.join('|');
   const [state, setState] = useState<{ key: string; data: Lookups; error: string | null } | null>(null);
 
   useEffect(() => {
-    if (mode === 'checking') return;
     let cancelled = false;
-    const list = pathsKey ? pathsKey.split('|') : [];
+    const list = key ? key.split('|') : [];
     Promise.all(list.map((p) => resource.list<WithId>(p)))
       .then((results) => {
         if (cancelled) return;
@@ -26,7 +22,7 @@ export function useLookups(paths: string[]) {
     return () => {
       cancelled = true;
     };
-  }, [key, mode, pathsKey]);
+  }, [key]);
 
   const ready = state?.key === key;
   return {

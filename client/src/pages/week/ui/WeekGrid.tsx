@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { useDraggable, useDroppable } from '@dnd-kit/core';
-import type { ApiLesson, Classroom, Discipline, LessonTeacherDisplay, TimeSlot } from '@/shared/api/types';
-import { LESSON_TYPE_LABEL, LESSON_TYPE_SHORT, typeColors } from '@/shared/config/lessonTypes';
+import type { ApiLesson, Classroom, Discipline, LessonTeacherDisplay, LessonType, TimeSlot } from '@/shared/api/types';
+import { lessonTypeShort, typeColors } from '@/shared/config/lessonTypes';
 import { WEEKDAYS, WEEKDAYS_SHORT, formatDayShort, fromIsoDate, hhmm, weekdayIndex } from '@/shared/lib/date';
 import { teacherDisplay } from '@/widgets/lesson-panel';
 
@@ -18,6 +18,7 @@ export interface CellDropData {
 
 interface SlipProps {
   lesson: ApiLesson;
+  type: LessonType | undefined;
   name: string;
   room: string | null | undefined;
   teacher: string | null;
@@ -29,7 +30,7 @@ interface SlipProps {
 
 export function SlipBody({ name, type, room, subgroup, teacher }: {
   name: string;
-  type: ApiLesson['lesson_type'];
+  type: LessonType | undefined;
   room?: string | null;
   subgroup?: number | null;
   teacher?: string | null;
@@ -38,7 +39,7 @@ export function SlipBody({ name, type, room, subgroup, teacher }: {
     <span className="slip-content">
       <span className="slip-title">{name}</span>
       <span className="slip-meta">
-        <span className="slip-type">{LESSON_TYPE_SHORT[type]}</span>
+        <span className="slip-type">{lessonTypeShort(type)}</span>
         {room && <span>ауд. {room}</span>}
         {subgroup && <span>подгр. {subgroup}</span>}
       </span>
@@ -51,7 +52,7 @@ export function SlipBody({ name, type, room, subgroup, teacher }: {
   );
 }
 
-function LessonSlip({ lesson, name, room, teacher, isSelected, hasConflict, label, onOpen }: SlipProps) {
+function LessonSlip({ lesson, type, name, room, teacher, isSelected, hasConflict, label, onOpen }: SlipProps) {
   const data: LessonDragData = { kind: 'lesson', lesson, label: name };
   const { listeners, setNodeRef, isDragging } = useDraggable({ id: `lesson-${lesson.id}`, data });
 
@@ -62,10 +63,10 @@ function LessonSlip({ lesson, name, room, teacher, isSelected, hasConflict, labe
       {...listeners}
       onClick={onOpen}
       className={`slip day-slip draggable ${isSelected ? 'is-selected' : ''} ${hasConflict ? 'has-conflict' : ''}`}
-      style={{ ...typeColors(lesson.lesson_type), opacity: isDragging ? 0.35 : 1 }}
+      style={{ ...typeColors(type), opacity: isDragging ? 0.35 : 1 }}
       aria-label={label}
     >
-      <SlipBody name={name} type={lesson.lesson_type} room={room} subgroup={lesson.subgroup} teacher={teacher} />
+      <SlipBody name={name} type={type} room={room} subgroup={lesson.subgroup} teacher={teacher} />
       {hasConflict && <span className="slip-flag" aria-hidden="true" />}
     </button>
   );
@@ -84,11 +85,15 @@ function Cell({ date, slotId, isColSelected, children }: CellDropData & { isColS
 interface WeekGridProps {
   dates: string[];
   today: string;
+  /** Строки сетки — пары самой длинной сетки звонков недели. */
   slots: TimeSlot[];
+  /** Слот пары с этим номером в сетке звонков конкретной даты. */
+  slotAt: (date: string, lessonNumber: number) => TimeSlot | undefined;
   lessons: ApiLesson[];
   teachers: Record<number, LessonTeacherDisplay[]>;
   disciplines: Map<number, Discipline>;
   classrooms: Map<number, Classroom>;
+  lessonTypes: Map<number, LessonType>;
   conflictIds: Set<number>;
   selectedDays: number[];
   selectedLessonId: number | null;
@@ -107,10 +112,12 @@ export function WeekGrid({
   dates,
   today,
   slots,
+  slotAt,
   lessons,
   teachers,
   disciplines,
   classrooms,
+  lessonTypes,
   conflictIds,
   selectedDays,
   selectedLessonId,
@@ -166,25 +173,30 @@ export function WeekGrid({
             </div>
 
             {dates.map((date, i) => {
-              const here = at(date, slot.id);
+              // У даты может быть своя сетка звонков: берём её слот с тем же номером пары.
+              const cellSlot = slotAt(date, slot.lesson_number);
+              if (!cellSlot) return <div key={date} className="day-cell week-cell" />;
+              const here = at(date, cellSlot.id);
               const canAdd = here.length === 0 || here.every((l) => l.subgroup != null);
-              const isNew = newCell?.date === date && newCell.slotId === slot.id;
+              const isNew = newCell?.date === date && newCell.slotId === cellSlot.id;
               return (
-                <Cell key={date} date={date} slotId={slot.id} isColSelected={selectedDays.includes(i)}>
+                <Cell key={date} date={date} slotId={cellSlot.id} isColSelected={selectedDays.includes(i)}>
                   {here.map((l) => {
                     const name = lessonName(l, disciplines);
                     const list = teachers[l.id];
+                    const type = lessonTypes.get(l.lesson_type_id);
                     const teacher = list === undefined ? null : list.length ? list.map(teacherDisplay).join(', ') : null;
                     return (
                       <LessonSlip
                         key={l.id}
                         lesson={l}
+                        type={type}
                         name={name}
                         room={l.classroom_id != null ? classrooms.get(l.classroom_id)?.name : null}
                         teacher={teacher}
                         isSelected={selectedLessonId === l.id}
                         hasConflict={conflictIds.has(l.id)}
-                        label={`${WEEKDAYS[weekdayIndex(fromIsoDate(date))]}, ${slot.lesson_number} пара: ${name}, ${LESSON_TYPE_LABEL[l.lesson_type]}`}
+                        label={`${WEEKDAYS[weekdayIndex(fromIsoDate(date))]}, ${slot.lesson_number} пара: ${name}, ${type?.name ?? ''}`}
                         onOpen={() => onOpenLesson(l)}
                       />
                     );
@@ -193,7 +205,7 @@ export function WeekGrid({
                     <button
                       type="button"
                       className={`slip is-empty day-add ${here.length ? 'is-compact' : ''} ${isNew ? 'is-selected' : ''}`}
-                      onClick={() => onOpenNew({ date, slotId: slot.id })}
+                      onClick={() => onOpenNew({ date, slotId: cellSlot.id })}
                       aria-label={`${WEEKDAYS[weekdayIndex(fromIsoDate(date))]}, ${slot.lesson_number} пара: поставить занятие`}
                     >
                       <span className="slip-empty-label">{here.length ? 'Ещё подгруппа' : 'Окно'}</span>

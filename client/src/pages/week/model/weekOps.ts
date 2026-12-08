@@ -1,13 +1,15 @@
 import { errorMessage } from '@/shared/api/http';
 import { resource } from '@/shared/api/resource';
-import type { ApiLesson, ApiLessonType, LessonTeacherDisplay } from '@/shared/api/types';
+import type { ApiLesson, LessonTeacherDisplay, TimeSlot } from '@/shared/api/types';
 import { deleteLesson } from '@/widgets/lesson-panel';
 
+/** Пара — по номеру: в дне, куда вставляют, может действовать другая сетка звонков. */
 export interface ClipLesson {
   dayOffset: number;
-  timeslot_id: number;
+  lesson_number: number;
   discipline_id: number | null;
-  lesson_type: ApiLessonType;
+  lesson_type_id: number;
+  workload_id: number | null;
   classroom_id: number | null;
   subgroup: number | null;
   display_name: string | null;
@@ -30,6 +32,7 @@ export function buildClipboard(
   sourceDates: string[],
   lessons: ApiLesson[],
   teachers: Record<number, LessonTeacherDisplay[]>,
+  slotById: Map<number, TimeSlot>,
 ): WeekClipboard {
   const first = sourceDates[0];
   const offset = (d: string) => Math.round((new Date(`${d}T00:00:00`).getTime() - new Date(`${first}T00:00:00`).getTime()) / 86400000);
@@ -37,12 +40,13 @@ export function buildClipboard(
     label,
     dayCount: offset(sourceDates[sourceDates.length - 1]) + 1,
     lessons: lessons
-      .filter((l) => sourceDates.includes(l.date))
+      .filter((l) => sourceDates.includes(l.date) && slotById.has(l.timeslot_id))
       .map((l) => ({
         dayOffset: offset(l.date),
-        timeslot_id: l.timeslot_id,
+        lesson_number: slotById.get(l.timeslot_id)!.lesson_number,
         discipline_id: l.discipline_id,
-        lesson_type: l.lesson_type,
+        lesson_type_id: l.lesson_type_id,
+        workload_id: l.workload_id,
         classroom_id: l.classroom_id,
         subgroup: l.subgroup,
         display_name: l.display_name,
@@ -72,13 +76,16 @@ export async function pasteClipboard(
   targetDates: string[], // targetDates[i] — дата для dayOffset = i
   existing: ApiLesson[], // занятия группы на эти даты
   mode: 'replace' | 'only-empty',
+  slotById: Map<number, TimeSlot>,
+  slotAt: (date: string, lessonNumber: number) => TimeSlot | undefined,
 ): Promise<OpResult & { skipped: number }> {
   const result = { done: 0, failed: [] as string[], skipped: 0 };
   const items = clip.lessons.filter((l) => l.dayOffset < targetDates.length);
+  const cellOf = (l: ApiLesson) => `${l.date}|${slotById.get(l.timeslot_id)?.lesson_number}`;
 
   if (mode === 'replace') {
-    const targetCells = new Set(items.map((l) => `${targetDates[l.dayOffset]}|${l.timeslot_id}`));
-    const toRemove = existing.filter((l) => targetCells.has(`${l.date}|${l.timeslot_id}`));
+    const targetCells = new Set(items.map((l) => `${targetDates[l.dayOffset]}|${l.lesson_number}`));
+    const toRemove = existing.filter((l) => targetCells.has(cellOf(l)));
     for (const l of toRemove) {
       try {
         await deleteLesson(l.id);
@@ -88,11 +95,16 @@ export async function pasteClipboard(
     }
   }
 
-  const occupied = new Set(mode === 'only-empty' ? existing.map((l) => `${l.date}|${l.timeslot_id}`) : []);
+  const occupied = new Set(mode === 'only-empty' ? existing.map(cellOf) : []);
   for (const item of items) {
     const date = targetDates[item.dayOffset];
-    if (occupied.has(`${date}|${item.timeslot_id}`)) {
+    if (occupied.has(`${date}|${item.lesson_number}`)) {
       result.skipped++;
+      continue;
+    }
+    const slot = slotAt(date, item.lesson_number);
+    if (!slot) {
+      result.failed.push(`В сетке звонков на ${date} нет ${item.lesson_number} пары.`);
       continue;
     }
     try {
@@ -100,9 +112,10 @@ export async function pasteClipboard(
         {
           group_id: groupId,
           date,
-          timeslot_id: item.timeslot_id,
+          timeslot_id: slot.id,
           discipline_id: item.discipline_id,
-          lesson_type: item.lesson_type,
+          lesson_type_id: item.lesson_type_id,
+          workload_id: item.workload_id,
           classroom_id: item.classroom_id,
           subgroup: item.subgroup,
           display_name: item.display_name,
@@ -135,7 +148,7 @@ export function moveLesson(lesson: ApiLesson, date: string, timeslotId: number) 
 }
 
 export function placeFromWorkload(
-  item: { discipline_id: number; teacher_id: number; lesson_type: ApiLessonType },
+  item: { workload_id: number; discipline_id: number; teacher_id: number; lesson_type_id: number },
   groupId: number,
   date: string,
   timeslotId: number,
@@ -146,7 +159,8 @@ export function placeFromWorkload(
       date,
       timeslot_id: timeslotId,
       discipline_id: item.discipline_id,
-      lesson_type: item.lesson_type,
+      lesson_type_id: item.lesson_type_id,
+      workload_id: item.workload_id,
       classroom_id: null,
       subgroup: null,
       display_name: null,

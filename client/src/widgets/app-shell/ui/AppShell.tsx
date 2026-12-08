@@ -1,5 +1,4 @@
-import { useEffect, type ReactNode } from 'react';
-import { useConnection } from '@/shared/api/connection';
+import type { ReactNode } from 'react';
 import { Link, usePath } from '@/shared/lib/router';
 import './AppShell.css';
 
@@ -11,38 +10,8 @@ const NAV = [
   { to: '/catalog', label: 'Справочники', match: (p: string) => p.startsWith('/catalog') },
 ];
 
-function ConnectionStatus() {
-  const mode = useConnection((s) => s.mode);
-  const probe = useConnection((s) => s.probe);
-
-  if (mode === 'checking') {
-    return <span className="conn conn-checking">Подключаемся к API</span>;
-  }
-  if (mode === 'api') {
-    return (
-      <span className="conn conn-api" title="Данные загружаются с сервера">
-        API подключено
-      </span>
-    );
-  }
-  return (
-    <span className="conn conn-demo">
-      <span title="Сервер не ответил на /health. Изменения хранятся до перезагрузки страницы.">Демо-данные</span>
-      <button type="button" onClick={() => probe()}>
-        Проверить снова
-      </button>
-    </span>
-  );
-}
-
 export function AppShell({ children }: { children: ReactNode }) {
   const path = usePath();
-  const probe = useConnection((s) => s.probe);
-
-  useEffect(() => {
-    probe();
-  }, [probe]);
-
   return (
     <div className="shell">
       <header className="topbar">
@@ -63,8 +32,6 @@ export function AppShell({ children }: { children: ReactNode }) {
             </Link>
           ))}
         </nav>
-
-        <ConnectionStatus />
       </header>
       <main className="shell-main">{children}</main>
     </div>

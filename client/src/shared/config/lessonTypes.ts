@@ -1,42 +1,31 @@
-import type { ApiLessonType, CountedLessonType, Workload } from '@/shared/api/types';
+import type { LessonType } from '@/shared/api/types';
 import type { CSSProperties } from 'react';
 
-export const LESSON_TYPES: { value: ApiLessonType; label: string; short: string }[] = [
-  { value: 'lecture', label: 'Лекция', short: 'Лекция' },
-  { value: 'practice', label: 'Практика', short: 'Практика' },
-  { value: 'lab', label: 'Лабораторная', short: 'Лаб.' },
-  { value: 'consultation', label: 'Консультация', short: 'Конс.' },
-  { value: 'educational_practice', label: 'Учебная практика', short: 'Уч. практ.' },
-  { value: 'industrial_practice', label: 'Производственная практика', short: 'Произв. практ.' },
-  { value: 'defense', label: 'Защита', short: 'Защита' },
-  { value: 'curator_hour', label: 'Кураторский час', short: 'Кур. час' },
-];
+// Сами виды занятий приходят из /catalog/lesson-types. Здесь только оформление по коду:
+// короткая подпись и цвет (переменные --t-<code>-bg/fg в index.css).
+const SHORT: Record<string, string> = {
+  lecture: 'Лекция',
+  practice: 'Практика',
+  lab: 'Лаб.',
+  consultation: 'Конс.',
+  educational_practice: 'Уч. практ.',
+  industrial_practice: 'Произв. практ.',
+  defense: 'Защита',
+  curator_hour: 'Кур. час',
+};
 
-export const LESSON_TYPE_LABEL = Object.fromEntries(LESSON_TYPES.map((t) => [t.value, t.label])) as Record<
-  ApiLessonType,
-  string
->;
+/** Виды, которые сервер не засчитывает в нагрузку (NON_COUNTED_TYPES в workload/service.py). */
+export const NON_COUNTED_CODES = new Set(['defense', 'curator_hour']);
 
-export const LESSON_TYPE_SHORT = Object.fromEntries(LESSON_TYPES.map((t) => [t.value, t.short])) as Record<
-  ApiLessonType,
-  string
->;
+export function lessonTypeShort(type: LessonType | undefined): string {
+  return type ? (SHORT[type.code] ?? type.name) : 'Занятие';
+}
 
-/** Поля плана нагрузки и вид занятия, который в них засчитывается (как в workload/service.py). */
-export const PLAN_FIELDS: { key: keyof Workload; type: CountedLessonType }[] = [
-  { key: 'plan_lectures', type: 'lecture' },
-  { key: 'plan_practices', type: 'practice' },
-  { key: 'plan_labs', type: 'lab' },
-  { key: 'plan_consultations', type: 'consultation' },
-  { key: 'plan_educational_practice', type: 'educational_practice' },
-  { key: 'plan_industrial_practice', type: 'industrial_practice' },
-];
-
-/** CSS-переменные цвета для типа занятия. */
-export function typeColors(type: ApiLessonType | undefined) {
-  const t = type ?? 'curator_hour';
+/** CSS-переменные цвета для вида занятия; у новых видов — нейтральный цвет. */
+export function typeColors(type: LessonType | undefined) {
+  const code = type && type.code in SHORT ? type.code : 'curator_hour';
   return {
-    '--slip-bg': `var(--t-${t}-bg)`,
-    '--slip-fg': `var(--t-${t}-fg)`,
+    '--slip-bg': `var(--t-${code}-bg)`,
+    '--slip-fg': `var(--t-${code}-fg)`,
   } as CSSProperties;
 }

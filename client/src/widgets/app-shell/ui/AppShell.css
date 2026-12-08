@@ -74,42 +74,6 @@
   background: var(--violet);
 }
 
-/* ---- Индикатор источника данных ---- */
-.conn {
-  margin-left: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: var(--fs-sm);
-  color: var(--pencil);
-  white-space: nowrap;
-}
-
-.conn::before {
-  content: '';
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: currentColor;
-}
-
-.conn-api { color: var(--ok); }
-.conn-checking { color: var(--pencil-2); }
-.conn-checking::before { animation: pulse 1s ease-in-out infinite alternate; }
-.conn-demo { color: #95570a; }
-
-.conn-demo button {
-  border: none;
-  background: none;
-  padding: 2px 4px;
-  font-size: var(--fs-sm);
-  color: var(--violet);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-@keyframes pulse { to { opacity: 0.3; } }
-
 .shell-main {
   flex: 1;
   min-width: 0;
@@ -160,8 +124,5 @@
 @media (max-width: 760px) {
   .topbar { gap: 12px; padding: 0 12px; }
   .wordmark-app { display: none; }
-  .conn > span:first-child, .conn-api, .conn-checking { font-size: 0; gap: 0; }
-  .conn-demo { font-size: 0; }
-  .conn-demo button { font-size: var(--fs-xs); }
   .page { padding: 20px 12px 40px; }
 }

@@ -3,17 +3,16 @@ import { errorMessage } from '@/shared/api/http';
 import { resource, scheduleApi } from '@/shared/api/resource';
 import type {
   ApiLesson,
-  ApiLessonType,
   Classroom,
   Discipline,
   Group,
   LessonTeacherDisplay,
+  LessonType,
   Teacher,
   TeacherLesson,
   TimeSlot,
 } from '@/shared/api/types';
 import { teacherShortName } from '@/shared/config/labels';
-import { LESSON_TYPES } from '@/shared/config/lessonTypes';
 import { formatDayLong, hhmm } from '@/shared/lib/date';
 import { Button, ConfirmDelete, Field, Notice, SidePanel } from '@/shared/ui';
 import './LessonPanel.css';
@@ -24,15 +23,16 @@ export interface LessonLookups {
   disciplines: Discipline[];
   classrooms: Classroom[];
   teachers: Teacher[];
+  lessonTypes: LessonType[];
 }
 
 /** Строка нагрузки для быстрого заполнения новой пары. */
 export interface QuickFillOption {
-  id: number;
+  id: string;
   label: string;
   discipline_id: number;
   teacher_id: number;
-  lesson_type: ApiLessonType;
+  lesson_type_id: number;
 }
 
 export type LessonPanelTarget =
@@ -41,7 +41,7 @@ export type LessonPanelTarget =
 
 interface Draft {
   discipline_id: string;
-  lesson_type: ApiLessonType;
+  lesson_type_id: string;
   classroom_id: string;
   timeslot_id: string;
   group_id: string;
@@ -53,12 +53,12 @@ interface Draft {
 
 const opt = (v: string) => (v === '' ? null : Number(v));
 
-function initialDraft(target: LessonPanelTarget): Draft {
+function initialDraft(target: LessonPanelTarget, defaultTypeId: number | undefined): Draft {
   if (target.kind === 'lesson') {
     const l = target.lesson;
     return {
       discipline_id: l.discipline_id ? String(l.discipline_id) : '',
-      lesson_type: l.lesson_type,
+      lesson_type_id: String(l.lesson_type_id),
       classroom_id: l.classroom_id ? String(l.classroom_id) : '',
       timeslot_id: String(l.timeslot_id),
       group_id: String(l.group_id),
@@ -70,7 +70,7 @@ function initialDraft(target: LessonPanelTarget): Draft {
   }
   return {
     discipline_id: '',
-    lesson_type: 'lecture',
+    lesson_type_id: defaultTypeId == null ? '' : String(defaultTypeId),
     classroom_id: '',
     timeslot_id: String(target.timeslotId),
     group_id: String(target.groupId),
@@ -186,7 +186,7 @@ interface LessonPanelProps {
 }
 
 export function LessonPanel({ target, lookups, quickFill, onClose, onChanged }: LessonPanelProps) {
-  const [draft, setDraft] = useState<Draft>(() => initialDraft(target));
+  const [draft, setDraft] = useState<Draft>(() => initialDraft(target, lookups.lessonTypes[0]?.id));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((d) => ({ ...d, [key]: value }));
@@ -202,7 +202,7 @@ export function LessonPanel({ target, lookups, quickFill, onClose, onChanged }: 
     setError(null);
     const payload = {
       discipline_id: opt(draft.discipline_id),
-      lesson_type: draft.lesson_type,
+      lesson_type_id: Number(draft.lesson_type_id),
       classroom_id: opt(draft.classroom_id),
       timeslot_id: Number(draft.timeslot_id),
       group_id: Number(draft.group_id),
@@ -288,7 +288,7 @@ export function LessonPanel({ target, lookups, quickFill, onClose, onChanged }: 
                       ...d,
                       discipline_id: String(q.discipline_id),
                       teacher_id: String(q.teacher_id),
-                      lesson_type: q.lesson_type,
+                      lesson_type_id: String(q.lesson_type_id),
                     }));
                   }
                 }}
@@ -322,12 +322,14 @@ export function LessonPanel({ target, lookups, quickFill, onClose, onChanged }: 
             <select
               id={id}
               className="select"
-              value={draft.lesson_type}
-              onChange={(e) => set('lesson_type', e.target.value as ApiLessonType)}
+              value={draft.lesson_type_id}
+              onChange={(e) => set('lesson_type_id', e.target.value)}
+              required
             >
-              {LESSON_TYPES.map((t) => (
-                <option key={t.value} value={t.value}>
-                  {t.label}
+              <option value="">Выберите</option>
+              {lookups.lessonTypes.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
                 </option>
               ))}
             </select>

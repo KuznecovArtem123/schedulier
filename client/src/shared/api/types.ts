@@ -5,6 +5,9 @@ export interface StudyForm { id: number; code: string; name: string }
 export interface Discipline { id: number; name: string }
 export interface ControlForm { id: number; code: string; name: string }
 
+/** Вид занятия; code — стабильный ключ (lecture, lab…), по нему выбирается цвет. */
+export interface LessonType { id: number; code: string; name: string }
+
 export interface AcademicPeriod {
   id: number;
   semester: number;
@@ -24,11 +27,14 @@ export interface Specialization {
   study_weeks_count: number;
 }
 
-export interface Group { id: number; code: string; specialization_id: number; study_form_id: number }
+export interface Group { id: number; code: string; specialization_id: number; study_form_id: number; size: number }
 
 export interface Classroom { id: number; seats: number; computers: number; name: string; is_active: boolean }
 
 export interface BellSchedule { id: number; name: string; is_default: boolean }
+
+/** Сетка звонков, назначенная на конкретную дату; ключ записи — дата. */
+export interface DaySchedule { date: string; bell_schedule_id: number }
 
 export interface TimeSlot {
   id: number;
@@ -64,34 +70,22 @@ export interface Workload {
   academic_period_id: number;
   group_id: number;
   teacher_id: number;
-  plan_lectures: number;
-  plan_practices: number;
-  plan_labs: number;
-  plan_consultations: number;
-  plan_educational_practice: number;
-  plan_industrial_practice: number;
   control_form_id: number;
 }
 
-export type CountedLessonType =
-  | 'lecture'
-  | 'practice'
-  | 'lab'
-  | 'consultation'
-  | 'educational_practice'
-  | 'industrial_practice';
+/** Плановые часы строки нагрузки по одному виду занятий. */
+export interface WorkloadHours { id: number; workload_id: number; lesson_type_id: number; hours: number }
 
+/** Часы по кодам видов занятий; защиты и кураторские часы сервер не считает. */
 export interface WorkloadBalance {
   workload_id: number;
-  planned_hours: Record<CountedLessonType, number>;
-  completed_hours: Record<CountedLessonType, number>;
-  remaining_hours: Record<CountedLessonType, number>;
+  planned_hours: Record<string, number>;
+  completed_hours: Record<string, number>;
+  remaining_hours: Record<string, number>;
   planned_total: number;
   completed_total: number;
   remaining_total: number;
 }
-
-export type ApiLessonType = CountedLessonType | 'defense' | 'curator_hour';
 
 export interface ApiLesson {
   id: number;
@@ -100,7 +94,8 @@ export interface ApiLesson {
   classroom_id: number | null;
   timeslot_id: number;
   date: string;
-  lesson_type: ApiLessonType;
+  lesson_type_id: number;
+  workload_id: number | null;
   subgroup: number | null;
   display_name: string | null;
 }

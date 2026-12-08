@@ -5,12 +5,12 @@ import type {
   ControlForm,
   Discipline,
   Group,
+  LessonType,
   Teacher,
   Workload,
   WorkloadBalance,
 } from '@/shared/api/types';
 import { teacherShortName } from '@/shared/config/labels';
-import { LESSON_TYPE_LABEL, PLAN_FIELDS } from '@/shared/config/lessonTypes';
 import { Button, ConfirmDelete, Field, Meter, Notice, SidePanel, Skeleton } from '@/shared/ui';
 
 export interface WorkloadLookups {
@@ -19,18 +19,24 @@ export interface WorkloadLookups {
   teachers: Teacher[];
   periods: AcademicPeriod[];
   controlForms: ControlForm[];
+  /** Виды занятий, по которым планируются часы. */
+  planTypes: LessonType[];
 }
+
+/** Плановые часы по id вида занятий. */
+export type Plan = Record<number, number>;
 
 type Draft = Record<string, string>;
 
+const KEYS = ['discipline_id', 'group_id', 'teacher_id', 'academic_period_id', 'control_form_id'] as const;
+
 function toDraft(w: Workload | null, defaults: Partial<Workload>): Draft {
-  const src = (w ?? defaults) as unknown as Record<string, unknown>;
-  const keys = ['discipline_id', 'group_id', 'teacher_id', 'academic_period_id', 'control_form_id', ...PLAN_FIELDS.map((p) => p.key)];
-  return Object.fromEntries(keys.map((k) => [k, src[k] == null ? (String(k).startsWith('plan_') ? '0' : '') : String(src[k])]));
+  const src = w ?? defaults;
+  return Object.fromEntries(KEYS.map((k) => [k, src[k] == null ? '' : String(src[k])]));
 }
 
-function BalanceBreakdown({ balance }: { balance: WorkloadBalance }) {
-  const rows = PLAN_FIELDS.filter(({ type }) => balance.planned_hours[type] > 0 || balance.completed_hours[type] > 0);
+function BalanceBreakdown({ balance, types }: { balance: WorkloadBalance; types: LessonType[] }) {
+  const rows = types.filter((t) => (balance.planned_hours[t.code] ?? 0) > 0 || (balance.completed_hours[t.code] ?? 0) > 0);
   return (
     <div className="balance">
       <div className="balance-total">
@@ -54,14 +60,14 @@ function BalanceBreakdown({ balance }: { balance: WorkloadBalance }) {
           </tr>
         </thead>
         <tbody>
-          {rows.map(({ type }) => {
-            const planned = balance.planned_hours[type];
-            const done = balance.completed_hours[type];
+          {rows.map((t) => {
+            const planned = balance.planned_hours[t.code] ?? 0;
+            const done = balance.completed_hours[t.code] ?? 0;
             return (
-              <tr key={type}>
+              <tr key={t.id}>
                 <td>
-                  <span className="balance-type">{LESSON_TYPE_LABEL[type]}</span>
-                  <Meter value={done} max={planned} label={LESSON_TYPE_LABEL[type]} size="sm" />
+                  <span className="balance-type">{t.name}</span>
+                  <Meter value={done} max={planned} label={t.name} size="sm" />
                 </td>
                 <td className="num">
                   {done} / {planned}
@@ -82,16 +88,20 @@ function BalanceBreakdown({ balance }: { balance: WorkloadBalance }) {
 interface WorkloadPanelProps {
   workload: Workload | null;
   balance: WorkloadBalance | undefined;
+  plan: Plan;
   lookups: WorkloadLookups;
   defaults: Partial<Workload>;
   onClose: () => void;
-  onSave: (payload: Omit<Workload, 'id'>) => Promise<void>;
+  onSave: (payload: Omit<Workload, 'id'>, plan: Plan) => Promise<void>;
   onDelete?: () => Promise<void>;
 }
 
-export function WorkloadPanel({ workload, balance, lookups, defaults, onClose, onSave, onDelete }: WorkloadPanelProps) {
+export function WorkloadPanel({ workload, balance, plan, lookups, defaults, onClose, onSave, onDelete }: WorkloadPanelProps) {
   const [mode, setMode] = useState<'view' | 'edit'>(workload ? 'view' : 'edit');
   const [draft, setDraft] = useState<Draft>(() => toDraft(workload, defaults));
+  // Только изменённые поля; остальные берутся из сохранённого плана.
+  const [planDraft, setPlanDraft] = useState<Record<number, string>>({});
+  const planValue = (typeId: number) => planDraft[typeId] ?? String(plan[typeId] ?? 0);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -107,7 +117,8 @@ export function WorkloadPanel({ workload, balance, lookups, defaults, onClose, o
     setError(null);
     try {
       const payload = Object.fromEntries(Object.entries(draft).map(([k, v]) => [k, Number(v || 0)])) as Omit<Workload, 'id'>;
-      await onSave(payload);
+      const hours = Object.fromEntries(lookups.planTypes.map((t) => [t.id, Number(planValue(t.id) || 0)]));
+      await onSave(payload, hours);
       if (workload) setMode('view');
       else onClose();
     } catch (err) {
@@ -186,7 +197,7 @@ export function WorkloadPanel({ workload, balance, lookups, defaults, onClose, o
       )}
 
       {mode === 'view' ? (
-        balance ? <BalanceBreakdown balance={balance} /> : <Skeleton rows={4} />
+        balance ? <BalanceBreakdown balance={balance} types={lookups.planTypes} /> : <Skeleton rows={4} />
       ) : (
         <form id="workload-form" className="resource-form" onSubmit={submit}>
           {select('discipline_id', 'Дисциплина', lookups.disciplines.map((d) => ({ id: d.id, label: d.name })))}
@@ -204,8 +215,8 @@ export function WorkloadPanel({ workload, balance, lookups, defaults, onClose, o
           <fieldset className="plan-hours">
             <legend className="field-label">План, часов</legend>
             <div className="plan-hours-grid">
-              {PLAN_FIELDS.map(({ key, type }) => (
-                <Field key={key} label={LESSON_TYPE_LABEL[type]}>
+              {lookups.planTypes.map((t) => (
+                <Field key={t.id} label={t.name}>
                   {(id) => (
                     <input
                       id={id}
@@ -213,8 +224,8 @@ export function WorkloadPanel({ workload, balance, lookups, defaults, onClose, o
                       type="number"
                       min={0}
                       step={2}
-                      value={draft[key]}
-                      onChange={(e) => set(key, e.target.value)}
+                      value={planValue(t.id)}
+                      onChange={(e) => setPlanDraft((p) => ({ ...p, [t.id]: e.target.value }))}
                     />
                   )}
                 </Field>

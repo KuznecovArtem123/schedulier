@@ -24,6 +24,8 @@ const DETAILS: Record<string, string> = {
     'Запись используется в других данных. Сначала удалите или измените связанные записи.',
   'workload not found': 'Строка нагрузки не найдена.',
   'workload references a missing period': 'В нагрузке указан несуществующий учебный период.',
+  'no day-specific or default bell schedule is configured':
+    'Не задана сетка звонков: отметьте основную сетку в справочниках.',
 };
 
 function translateDetail(status: number, detail: string): string {
@@ -50,26 +52,20 @@ async function readDetail(response: Response): Promise<string> {
 }
 
 export async function http<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const response = await fetch(path.startsWith('http') ? path : `${API_PREFIX}${path}`, {
-    ...init,
-    headers: { 'Content-Type': 'application/json', ...(init.headers ?? {}) },
-  });
+  let response: Response;
+  try {
+    response = await fetch(path.startsWith('http') ? path : `${API_PREFIX}${path}`, {
+      ...init,
+      headers: { 'Content-Type': 'application/json', ...(init.headers ?? {}) },
+    });
+  } catch {
+    throw new Error('Нет связи с сервером. Проверьте, что API запущено.');
+  }
   if (!response.ok) {
     throw new ApiError(response.status, await readDetail(response));
   }
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
-}
-
-export async function probeHealth(signal?: AbortSignal): Promise<boolean> {
-  try {
-    const response = await fetch(`${BASE}/health`, { signal });
-    if (!response.ok) return false;
-    const body = await response.json();
-    return body?.status === 'ok';
-  } catch {
-    return false;
-  }
 }
 
 export function errorMessage(error: unknown): string {

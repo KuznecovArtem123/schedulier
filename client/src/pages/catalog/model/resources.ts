@@ -14,7 +14,7 @@ export const CATALOG_SECTIONS: CatalogSection[] = [
     items: [
       {
         slug: 'groups',
-        path: '/catalog/groups',
+        path: '/catalog/student-groups',
         title: 'Группы',
         description: 'Группы, для которых составляется расписание и планируется нагрузка.',
         addLabel: 'Добавить группу',
@@ -25,6 +25,7 @@ export const CATALOG_SECTIONS: CatalogSection[] = [
           { key: 'code', label: 'Код группы', kind: 'text', placeholder: 'ИС-21' },
           { key: 'specialization_id', label: 'Специальность', kind: 'ref', ref: '/catalog/specializations' },
           { key: 'study_form_id', label: 'Форма обучения', kind: 'ref', ref: '/catalog/study-forms' },
+          { key: 'size', label: 'Студентов', kind: 'number', align: 'right', defaultValue: 0 },
         ],
       },
       {
@@ -85,6 +86,19 @@ export const CATALOG_SECTIONS: CatalogSection[] = [
         rowTitle: (r) => str(r.name),
         sort: (a, b) => str(a.name).localeCompare(str(b.name), 'ru'),
         fields: [{ key: 'name', label: 'Название', kind: 'text' }],
+      },
+      {
+        slug: 'lesson-types',
+        path: '/catalog/lesson-types',
+        title: 'Виды занятий',
+        description: 'Лекции, практики и другие виды занятий; по ним планируется нагрузка и раскрашивается расписание.',
+        addLabel: 'Добавить вид занятий',
+        newTitle: 'Новый вид занятий',
+        rowTitle: (r) => str(r.name),
+        fields: [
+          { key: 'name', label: 'Название', kind: 'text', placeholder: 'Лекция' },
+          { key: 'code', label: 'Код', kind: 'text', placeholder: 'lecture', hint: 'Латиницей; известные коды получают свой цвет' },
+        ],
       },
       {
         slug: 'classrooms',

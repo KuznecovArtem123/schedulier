@@ -17,6 +17,7 @@ import type {
   Classroom,
   Discipline,
   Group,
+  LessonType,
   Teacher,
   TimeSlot,
   Workload,
@@ -24,7 +25,7 @@ import type {
 import { useBalances } from '@/shared/api/useBalances';
 import { byId, useCollection } from '@/shared/api/useCollection';
 import { teacherShortName } from '@/shared/config/labels';
-import { LESSON_TYPE_SHORT, PLAN_FIELDS, typeColors } from '@/shared/config/lessonTypes';
+import { lessonTypeShort, typeColors } from '@/shared/config/lessonTypes';
 import { WEEKDAYS_SHORT, addDays, formatDayLong, formatWeekRange, fromIsoDate, hhmm, startOfWeek, toIsoDate, weekdayIndex } from '@/shared/lib/date';
 import { Button, ConfirmDelete, EmptyState, Notice, Segmented, SidePanel, Skeleton } from '@/shared/ui';
 import { LessonPanel, type LessonPanelTarget, type QuickFillOption } from '@/widgets/lesson-panel';
@@ -67,7 +68,7 @@ export function WeekPage() {
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState<DragData | null>(null);
 
-  const groups = useCollection<Group>('/catalog/groups');
+  const groups = useCollection<Group>('/catalog/student-groups');
   const slots = useCollection<TimeSlot>('/catalog/timeslots');
   const bells = useCollection<BellSchedule>('/catalog/bell-schedules');
   const disciplines = useCollection<Discipline>('/catalog/disciplines');
@@ -75,6 +76,7 @@ export function WeekPage() {
   const teachers = useCollection<Teacher>('/teachers');
   const workload = useCollection<Workload>('/workload');
   const periods = useCollection<AcademicPeriod>('/catalog/academic-periods');
+  const lessonTypes = useCollection<LessonType>('/catalog/lesson-types');
 
   const sortedGroups = useMemo(() => [...groups.rows].sort((a, b) => a.code.localeCompare(b.code, 'ru')), [groups.rows]);
   const groupId = groupChoice ?? sortedGroups[0]?.id;
@@ -89,11 +91,14 @@ export function WeekPage() {
   const week = useWeekData(dates, groupId, version);
   const groupLessons = useMemo(() => week.lessons.filter((l) => l.group_id === groupId), [week.lessons, groupId]);
 
-  const bellId = bells.rows.find((b) => b.is_default)?.id ?? bells.rows[0]?.id;
-  const rows = useMemo(
-    () => slots.rows.filter((s) => s.bell_schedule_id === bellId).sort((a, b) => a.lesson_number - b.lesson_number),
-    [slots.rows, bellId],
-  );
+  // У каждой даты своя сетка звонков: назначенная на день или основная. Поэтому сетка недели
+  // строится по номерам пар, а клетка берёт слот из сетки своей даты.
+  const defaultBellId = bells.rows.find((b) => b.is_default)?.id ?? bells.rows[0]?.id;
+  const slotsOfBell = (bellId: number | null | undefined) =>
+    slots.rows.filter((s) => s.bell_schedule_id === bellId).sort((a, b) => a.lesson_number - b.lesson_number);
+  const slotsOn = (date: string) => slotsOfBell(week.bells[date] ?? defaultBellId);
+  const slotAt = (date: string, lessonNumber: number) => slotsOn(date).find((s) => s.lesson_number === lessonNumber);
+  const rows = dates.map(slotsOn).reduce((longest, list) => (list.length > longest.length ? list : longest), [] as TimeSlot[]);
 
   const maps = {
     slot: useMemo(() => byId(slots.rows), [slots.rows]),
@@ -101,6 +106,7 @@ export function WeekPage() {
     classroom: useMemo(() => byId(classrooms.rows), [classrooms.rows]),
     teacher: useMemo(() => byId(teachers.rows), [teachers.rows]),
     group: useMemo(() => byId(groups.rows), [groups.rows]),
+    lessonType: useMemo(() => byId(lessonTypes.rows), [lessonTypes.rows]),
   };
 
   // ---- Конфликты аудиторий по всем группам ----
@@ -124,15 +130,18 @@ export function WeekPage() {
 
   const quickFill: QuickFillOption[] = groupWorkload.flatMap((w) => {
     const b = balances[w.id];
+    if (!b) return [];
     const d = maps.discipline.get(w.discipline_id)?.name ?? 'Дисциплина';
     const t = maps.teacher.get(w.teacher_id);
-    return PLAN_FIELDS.filter(({ key }) => Number(w[key]) > 0).map(({ type }) => ({
-      id: w.id * 10 + PLAN_FIELDS.findIndex((p) => p.type === type),
-      label: `${d}, ${LESSON_TYPE_SHORT[type].toLowerCase()}, ${t ? teacherShortName(t) : ''}${b ? ` (осталось ${b.remaining_hours[type]} ч)` : ''}`,
-      discipline_id: w.discipline_id,
-      teacher_id: w.teacher_id,
-      lesson_type: type,
-    }));
+    return lessonTypes.rows
+      .filter((type) => (b.planned_hours[type.code] ?? 0) > 0)
+      .map((type) => ({
+        id: `${w.id}-${type.id}`,
+        label: `${d}, ${lessonTypeShort(type).toLowerCase()}, ${t ? teacherShortName(t) : ''} (осталось ${b.remaining_hours[type.code]} ч)`,
+        discipline_id: w.discipline_id,
+        teacher_id: w.teacher_id,
+        lesson_type_id: type.id,
+      }));
   });
 
   // ---- Действия ----
@@ -177,7 +186,7 @@ export function WeekPage() {
 
   const copyDays = () => {
     const dayNames = selectedDates.map((d) => WEEKDAYS_SHORT[weekdayIndex(fromIsoDate(d))]).join(', ');
-    const clip = buildClipboard(`${group?.code}, ${dayNames}`, selectedDates, groupLessons, week.teachers);
+    const clip = buildClipboard(`${group?.code}, ${dayNames}`, selectedDates, groupLessons, week.teachers, maps.slot);
     setClipboard(clip);
     setNotice({ tone: 'info', text: `Скопировано ${clip.lessons.length} ${plural(clip.lessons.length, 'пара', 'пары', 'пар')}. Выберите день, с которого вставить, — можно в другой неделе или группе.` });
   };
@@ -186,7 +195,9 @@ export function WeekPage() {
     run(async () => {
       if (!clipboard || groupId == null) return;
       const start = selectedDays[0];
-      const result = await pasteClipboard(clipboard, groupId, dates.slice(start), groupLessons, onlyEmpty ? 'only-empty' : 'replace');
+      const result = await pasteClipboard(
+        clipboard, groupId, dates.slice(start), groupLessons, onlyEmpty ? 'only-empty' : 'replace', maps.slot, slotAt,
+      );
       setNotice(describeResult('Вставлено', result));
     });
 
@@ -201,10 +212,15 @@ export function WeekPage() {
   const copyWeekToNext = () =>
     run(async () => {
       if (groupId == null || !group) return;
-      const clip = buildClipboard(`${group.code}, ${formatWeekRange(weekStart)}`, dates, groupLessons, week.teachers);
+      const clip = buildClipboard(`${group.code}, ${formatWeekRange(weekStart)}`, dates, groupLessons, week.teachers, maps.slot);
       const nextDates = dates.map((d) => toIsoDate(addDays(fromIsoDate(d), 7)));
-      const existing = (await Promise.all(nextDates.map((d) => scheduleApi.day(d, groupId)))).flat();
-      const result = await pasteClipboard(clip, groupId, nextDates, existing, 'only-empty');
+      const [existing, nextBells] = await Promise.all([
+        Promise.all(nextDates.map((d) => scheduleApi.day(d, groupId))).then((days) => days.flat()),
+        Promise.all(nextDates.map((d) => scheduleApi.dayBell(d))),
+      ]);
+      const nextSlotAt = (date: string, lessonNumber: number) =>
+        slotsOfBell(nextBells[nextDates.indexOf(date)] ?? defaultBellId).find((s) => s.lesson_number === lessonNumber);
+      const result = await pasteClipboard(clip, groupId, nextDates, existing, 'only-empty', maps.slot, nextSlotAt);
       setTarget(null);
       setSelectedDays([]);
       setWeekStart(nextDates[0]);
@@ -245,17 +261,21 @@ export function WeekPage() {
   };
 
   // ---- Отрисовка ----
-  const rowIds = new Set(rows.map((r) => r.id));
-  const offGrid = groupLessons.filter((l) => !rowIds.has(l.timeslot_id));
+  const dragType = dragging
+    ? maps.lessonType.get(dragging.kind === 'lesson' ? dragging.lesson.lesson_type_id : dragging.lesson_type_id)
+    : undefined;
+  const rowNumbers = new Set(rows.map((r) => r.lesson_number));
+  const offGrid = groupLessons.filter((l) => !rowNumbers.has(maps.slot.get(l.timeslot_id)?.lesson_number ?? -1));
   const structureLoading = (groups.isLoading && !groups.rows.length) || (slots.isLoading && !slots.rows.length);
   const hasSelection = selectedDays.length > 0;
 
   const lookups = {
     groups: sortedGroups,
-    slots: rows,
+    slots: target ? slotsOn(target.kind === 'lesson' ? target.lesson.date : target.date) : rows,
     disciplines: [...disciplines.rows].sort((a, b) => a.name.localeCompare(b.name, 'ru')),
     classrooms: [...classrooms.rows].sort((a, b) => a.name.localeCompare(b.name, 'ru', { numeric: true })),
     teachers: [...teachers.rows].sort((a, b) => a.last_name.localeCompare(b.last_name, 'ru')),
+    lessonTypes: lessonTypes.rows,
   };
 
   return (
@@ -387,7 +407,7 @@ export function WeekPage() {
             {offGrid.length > 0 && (
               <div className="day-notice">
                 <Notice>
-                  Ещё {offGrid.length} зан. стоят в парах другой сетки звонков и здесь не показаны. Их видно на странице «День».
+                  Ещё {offGrid.length} зан. стоят в парах, которых нет в сетке недели. Их видно на странице «День».
                 </Notice>
               </div>
             )}
@@ -407,10 +427,12 @@ export function WeekPage() {
                 dates={dates}
                 today={today}
                 slots={rows}
+                slotAt={slotAt}
                 lessons={groupLessons}
                 teachers={week.teachers}
                 disciplines={maps.discipline}
                 classrooms={maps.classroom}
+                lessonTypes={maps.lessonType}
                 conflictIds={conflictIds}
                 selectedDays={selectedDays}
                 selectedLessonId={target?.kind === 'lesson' ? target.lesson.id : null}
@@ -491,6 +513,7 @@ export function WeekPage() {
               balances={balances}
               disciplines={maps.discipline}
               teachers={maps.teacher}
+              lessonTypes={lessonTypes.rows}
               weekCount={weekCount}
               isLoading={workload.isLoading || balancesLoading}
             />
@@ -500,12 +523,8 @@ export function WeekPage() {
 
       <DragOverlay dropAnimation={null}>
         {dragging ? (
-          <div className="slip drag-overlay" style={typeColors(dragging.kind === 'lesson' ? dragging.lesson.lesson_type : dragging.lesson_type)}>
-            {dragging.kind === 'lesson' ? (
-              <SlipBody name={dragging.label} type={dragging.lesson.lesson_type} />
-            ) : (
-              <SlipBody name={dragging.label} type={dragging.lesson_type} />
-            )}
+          <div className="slip drag-overlay" style={typeColors(dragType)}>
+            <SlipBody name={dragging.label} type={dragType} />
           </div>
         ) : null}
       </DragOverlay>
