@@ -7,7 +7,9 @@ from app.modules.catalog.models import (  # noqa: F401
     ControlForm,
     Department,
     Discipline,
+    DaySchedule,
     Group,
+    LessonType,
     Specialization,
     SpecializationDiscipline,
     StudyForm,
@@ -15,5 +17,5 @@ from app.modules.catalog.models import (  # noqa: F401
 )
 from app.modules.scheduling.models import Lesson, TeacherLesson  # noqa: F401
 from app.modules.teachers.models import Teacher, TeacherDiscipline, TeacherRole  # noqa: F401
-from app.modules.workload.models import Workload  # noqa: F401
+from app.modules.workload.models import Workload, WorkloadHours  # noqa: F401
 

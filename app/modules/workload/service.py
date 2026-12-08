@@ -4,20 +4,12 @@ from fastapi import HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.catalog.models import AcademicPeriod
+from app.modules.catalog.models import AcademicPeriod, LessonType
 from app.modules.scheduling.models import Lesson, TeacherLesson
-from app.modules.scheduling.schemas import LessonType
-from app.modules.workload.models import Workload
+from app.modules.workload.models import Workload, WorkloadHours
 
 HOURS_PER_LESSON = 2
-PLAN_BY_LESSON_TYPE = {
-    LessonType.LECTURE.value: "plan_lectures",
-    LessonType.PRACTICE.value: "plan_practices",
-    LessonType.LAB.value: "plan_labs",
-    LessonType.CONSULTATION.value: "plan_consultations",
-    LessonType.EDUCATIONAL_PRACTICE.value: "plan_educational_practice",
-    LessonType.INDUSTRIAL_PRACTICE.value: "plan_industrial_practice",
-}
+NON_COUNTED_TYPES = {"defense", "curator_hour"}
 
 
 async def calculate_balance(session: AsyncSession, workload_id: int) -> dict:
@@ -28,14 +20,26 @@ async def calculate_balance(session: AsyncSession, workload_id: int) -> dict:
     if period is None:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="workload references a missing period")
 
+    planned_result = await session.execute(
+        select(LessonType.code, WorkloadHours.hours)
+        .join(WorkloadHours, WorkloadHours.lesson_type_id == LessonType.id)
+        .where(WorkloadHours.workload_id == workload.id)
+    )
+    planned = {
+        code: hours
+        for code, hours in planned_result.all()
+        if code not in NON_COUNTED_TYPES
+    }
+
     counted_lessons = (
         select(TeacherLesson.lesson_id)
         .group_by(TeacherLesson.lesson_id)
         .having(func.count(TeacherLesson.id) == 1)
         .subquery()
     )
-    result = await session.execute(
-        select(Lesson.lesson_type, func.count(Lesson.id))
+    completed_result = await session.execute(
+        select(LessonType.code, func.count(Lesson.id))
+        .join(Lesson, Lesson.lesson_type_id == LessonType.id)
         .join(TeacherLesson, TeacherLesson.lesson_id == Lesson.id)
         .where(
             TeacherLesson.teacher_id == workload.teacher_id,
@@ -44,22 +48,18 @@ async def calculate_balance(session: AsyncSession, workload_id: int) -> dict:
             Lesson.group_id == workload.group_id,
             Lesson.date >= period.start_date,
             Lesson.date <= period.end_date,
+            LessonType.code.not_in(NON_COUNTED_TYPES),
         )
-        .group_by(Lesson.lesson_type)
+        .group_by(LessonType.code)
     )
-    meetings_by_type = Counter({lesson_type: count for lesson_type, count in result.all()})
-    planned = {
-        lesson_type: int(getattr(workload, field))
-        for lesson_type, field in PLAN_BY_LESSON_TYPE.items()
-    }
-    completed = {
-        lesson_type: meetings_by_type[lesson_type] * HOURS_PER_LESSON
-        for lesson_type in PLAN_BY_LESSON_TYPE
-    }
-    remaining = {
-        lesson_type: planned[lesson_type] - completed[lesson_type]
-        for lesson_type in PLAN_BY_LESSON_TYPE
-    }
+    meetings_by_type = Counter({code: count for code, count in completed_result.all()})
+    configured_types = await session.scalars(
+        select(LessonType.code).where(LessonType.code.not_in(NON_COUNTED_TYPES))
+    )
+    all_types = set(configured_types.all()) | set(planned) | set(meetings_by_type)
+    completed = {code: meetings_by_type[code] * HOURS_PER_LESSON for code in all_types}
+    planned = {code: planned.get(code, 0) for code in all_types}
+    remaining = {code: planned[code] - completed[code] for code in all_types}
     planned_total = sum(planned.values())
     completed_total = sum(completed.values())
     return {

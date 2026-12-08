@@ -1,18 +1,5 @@
-from datetime import date
-from enum import StrEnum
-
+from datetime import date as DateType
 from pydantic import BaseModel, ConfigDict
-
-
-class LessonType(StrEnum):
-    LECTURE = "lecture"
-    PRACTICE = "practice"
-    LAB = "lab"
-    CONSULTATION = "consultation"
-    EDUCATIONAL_PRACTICE = "educational_practice"
-    INDUSTRIAL_PRACTICE = "industrial_practice"
-    DEFENSE = "defense"
-    CURATOR_HOUR = "curator_hour"
 
 
 class LessonCreate(BaseModel):
@@ -20,8 +7,9 @@ class LessonCreate(BaseModel):
     group_id: int
     classroom_id: int | None = None
     timeslot_id: int
-    date: date
-    lesson_type: LessonType
+    date: DateType
+    lesson_type_id: int
+    workload_id: int | None = None
     subgroup: int | None = None
     display_name: str | None = None
 
@@ -31,8 +19,9 @@ class LessonUpdate(BaseModel):
     group_id: int | None = None
     classroom_id: int | None = None
     timeslot_id: int | None = None
-    date: date | None = None
-    lesson_type: LessonType | None = None
+    date: DateType | None = None
+    lesson_type_id: int | None = None
+    workload_id: int | None = None
     subgroup: int | None = None
     display_name: str | None = None
 
@@ -45,8 +34,9 @@ class LessonRead(BaseModel):
     group_id: int
     classroom_id: int | None
     timeslot_id: int
-    date: date
-    lesson_type: LessonType
+    date: DateType
+    lesson_type_id: int
+    workload_id: int | None
     subgroup: int | None
     display_name: str | None
 

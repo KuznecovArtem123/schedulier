@@ -68,6 +68,22 @@ class ControlFormRead(ORMRead):
     name: str
 
 
+class LessonTypeCreate(BaseModel):
+    code: str
+    name: str
+
+
+class LessonTypeUpdate(BaseModel):
+    code: str | None = None
+    name: str | None = None
+
+
+class LessonTypeRead(ORMRead):
+    id: int
+    code: str
+    name: str
+
+
 class AcademicPeriodCreate(BaseModel):
     semester: int
     academic_year: str
@@ -144,12 +160,14 @@ class GroupCreate(BaseModel):
     code: str
     specialization_id: int
     study_form_id: int
+    size: int = 0
 
 
 class GroupUpdate(BaseModel):
     code: str | None = None
     specialization_id: int | None = None
     study_form_id: int | None = None
+    size: int | None = None
 
 
 class GroupRead(ORMRead):
@@ -157,6 +175,7 @@ class GroupRead(ORMRead):
     code: str
     specialization_id: int
     study_form_id: int
+    size: int
 
 
 class ClassroomCreate(BaseModel):
@@ -195,6 +214,20 @@ class BellScheduleRead(ORMRead):
     id: int
     name: str
     is_default: bool
+
+
+class DayScheduleCreate(BaseModel):
+    date: date
+    bell_schedule_id: int
+
+
+class DayScheduleUpdate(BaseModel):
+    bell_schedule_id: int | None = None
+
+
+class DayScheduleRead(ORMRead):
+    date: date
+    bell_schedule_id: int
 
 
 class TimeSlotCreate(BaseModel):

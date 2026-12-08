@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.crud import build_crud_router
 from app.core.db import get_session
-from app.modules.catalog.models import TimeSlot
+from app.modules.catalog.models import BellSchedule, DaySchedule, TimeSlot
 from app.modules.scheduling.models import Lesson, TeacherLesson
 from app.modules.scheduling.schemas import (
     LessonTeacherDisplay,
@@ -49,7 +49,21 @@ async def list_day_schedule(
     limit: int = Query(default=200, ge=1, le=500),
     session: AsyncSession = Depends(get_session),
 ) -> list[Lesson]:
-    query = select(Lesson).join(TimeSlot, Lesson.timeslot_id == TimeSlot.id).where(Lesson.date == lesson_date)
+    day_schedule = await session.get(DaySchedule, lesson_date)
+    schedule_id = day_schedule.bell_schedule_id if day_schedule else await session.scalar(
+        select(BellSchedule.id).where(BellSchedule.is_default.is_(True)).order_by(BellSchedule.id).limit(1)
+    )
+    if schedule_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="no day-specific or default bell schedule is configured",
+        )
+
+    query = (
+        select(Lesson)
+        .join(TimeSlot, Lesson.timeslot_id == TimeSlot.id)
+        .where(Lesson.date == lesson_date, TimeSlot.bell_schedule_id == schedule_id)
+    )
     if group_id is not None:
         query = query.where(Lesson.group_id == group_id)
     result = await session.scalars(query.order_by(TimeSlot.start_time, Lesson.id).offset(offset).limit(limit))
