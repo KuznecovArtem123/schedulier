@@ -10,6 +10,7 @@ import {
   type DragStartEvent,
 } from '@dnd-kit/core';
 import { errorMessage } from '@/shared/api/http';
+import { useInvalidateSchedule } from '@/shared/api/queryClient';
 import { scheduleApi } from '@/shared/api/resource';
 import type {
   AcademicPeriod,
@@ -66,7 +67,6 @@ export function WeekPage() {
   const [departmentChoice, setDepartmentChoice] = useState<number | null>(null);
   const [courseChoice, setCourseChoice] = useState<number | null>(null);
   const [groupChoice, setGroupChoice] = useState<number>(ALL_GROUPS);
-  const [version, setVersion] = useState(0);
   const [selectedDays, setSelectedDays] = useState<number[]>([]);
   const [clipboard, setClipboard] = useState<WeekClipboard | null>(null);
   const [onlyEmpty, setOnlyEmpty] = useState(false);
@@ -118,7 +118,7 @@ export function WeekPage() {
   );
   const today = toIsoDate(new Date());
 
-  const week = useWeekData(dates, [...shownIds], version);
+  const week = useWeekData(dates, [...shownIds]);
   const shownLessons = week.lessons.filter((l) => shownIds.has(l.group_id));
   const lessonsOf = (groupId: number) => shownLessons.filter((l) => l.group_id === groupId);
 
@@ -146,7 +146,7 @@ export function WeekPage() {
         (maps.group.get(a.group_id)?.code ?? '').localeCompare(maps.group.get(b.group_id)?.code ?? '', 'ru') ||
         (maps.discipline.get(a.discipline_id)?.name ?? '').localeCompare(maps.discipline.get(b.discipline_id)?.name ?? '', 'ru'),
     );
-  const { balances, isLoading: balancesLoading } = useBalances(shownWorkload, version);
+  const { balances, isLoading: balancesLoading } = useBalances(shownWorkload);
 
   const weekCount = (w: Workload) =>
     lessonsOf(w.group_id).filter(
@@ -173,7 +173,7 @@ export function WeekPage() {
     });
 
   // ---- Действия ----
-  const refresh = () => setVersion((v) => v + 1);
+  const refresh = useInvalidateSchedule();
 
   const run = async (fn: () => Promise<void>) => {
     setBusy(true);
@@ -184,7 +184,7 @@ export function WeekPage() {
       setNotice({ tone: 'error', text: errorMessage(e) });
     } finally {
       setBusy(false);
-      refresh();
+      void refresh();
     }
   };
 
@@ -593,7 +593,6 @@ export function WeekPage() {
               lookups={lookups}
               quickFill={quickFill}
               onClose={() => setTarget(null)}
-              onChanged={refresh}
             />
           ) : showConflicts ? (
             <SidePanel

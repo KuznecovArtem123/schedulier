@@ -1,33 +1,18 @@
-import { useEffect, useState } from 'react';
+import { useQueries } from '@tanstack/react-query';
 import { errorMessage } from './http';
+import { queryKeys } from './queryClient';
 import { resource } from './resource';
 import type { WithId } from './types';
 
-type Lookups = Record<string, WithId[]>;
-
-/** Параллельно загружает несколько справочников для подписей и выпадающих списков. */
+/** Несколько справочников для подписей и выпадающих списков; кэш общий с useCollection. */
 export function useLookups(paths: string[]) {
-  const key = paths.join('|');
-  const [state, setState] = useState<{ key: string; data: Lookups; error: string | null } | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    const list = key ? key.split('|') : [];
-    Promise.all(list.map((p) => resource.list<WithId>(p)))
-      .then((results) => {
-        if (cancelled) return;
-        setState({ key, data: Object.fromEntries(list.map((p, i) => [p, results[i]])), error: null });
-      })
-      .catch((e) => !cancelled && setState({ key, data: {}, error: errorMessage(e) }));
-    return () => {
-      cancelled = true;
-    };
-  }, [key]);
-
-  const ready = state?.key === key;
+  const results = useQueries({
+    queries: paths.map((path) => ({ queryKey: queryKeys.list(path), queryFn: () => resource.list<WithId>(path) })),
+  });
+  const failed = results.find((r) => r.error);
   return {
-    lookups: state?.data ?? {},
-    isLoading: !ready,
-    error: ready ? (state?.error ?? null) : null,
+    lookups: Object.fromEntries(paths.map((path, i) => [path, results[i].data ?? []])) as Record<string, WithId[]>,
+    isLoading: results.some((r) => r.isPending),
+    error: failed ? errorMessage(failed.error) : null,
   };
 }

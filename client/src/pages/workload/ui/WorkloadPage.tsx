@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useInvalidateBalances } from '@/shared/api/queryClient';
 import type { AcademicPeriod, ControlForm, Discipline, Group, LessonType, Teacher, Workload, WorkloadHours } from '@/shared/api/types';
 import { useBalances } from '@/shared/api/useBalances';
 import { byId, useCollection } from '@/shared/api/useCollection';
@@ -23,7 +24,7 @@ export function WorkloadPage() {
   const [groupId, setGroupId] = useState<number | 0>(0);
   const [teacherId, setTeacherId] = useState<number | 0>(0);
   const [editing, setEditing] = useState<Workload | 'new' | null>(null);
-  const [version, setVersion] = useState(0);
+  const invalidateBalances = useInvalidateBalances();
 
   // По умолчанию — семестр, в который попадает сегодняшняя дата.
   const today = toIsoDate(new Date());
@@ -52,7 +53,7 @@ export function WorkloadPage() {
     [workload.rows, periodId, groupId, teacherId, maps.group, maps.discipline],
   );
 
-  const { balances, error: balanceError } = useBalances(visible, version);
+  const { balances, error: balanceError } = useBalances(visible);
 
   const planTypes = useMemo(() => lessonTypes.rows.filter((t) => !NON_COUNTED_CODES.has(t.code)), [lessonTypes.rows]);
   const planOf = (workloadId: number): Plan =>
@@ -264,7 +265,7 @@ export function WorkloadPage() {
             onSave={async (payload, plan) => {
               const saved = current ? await workload.update(current.id, payload) : await workload.create(payload);
               await savePlan(saved.id, plan);
-              setVersion((v) => v + 1);
+              await invalidateBalances();
               if (current) setEditing(saved);
             }}
             onDelete={

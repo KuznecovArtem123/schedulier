@@ -1,61 +1,48 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { errorMessage } from './http';
+import { queryKeys } from './queryClient';
 import { resource } from './resource';
 import type { WithId } from './types';
 
-type Loaded<T> = { key: string; rows: T[]; error: string | null };
+const NO_ROWS: never[] = [];
 
-/** Загружает список ресурса и даёт мутации, которые сразу обновляют локальный список. */
+/**
+ * Список ресурса из общего кэша и мутации, которые сразу обновляют этот кэш.
+ * Один и тот же путь на разных страницах — одна запись в кэше и один запрос.
+ */
 export function useCollection<T extends WithId>(path: string) {
-  const [version, setVersion] = useState(0);
-  const key = `${path}:${version}`;
-  const [loaded, setLoaded] = useState<Loaded<T> | null>(null);
+  const client = useQueryClient();
+  const key = queryKeys.list(path);
+  const query = useQuery({ queryKey: key, queryFn: () => resource.list<T>(path) });
 
-  useEffect(() => {
-    let cancelled = false;
-    resource
-      .list<T>(path)
-      .then((rows) => !cancelled && setLoaded({ key, rows, error: null }))
-      .catch((e) => !cancelled && setLoaded({ key, rows: [], error: errorMessage(e) }));
-    return () => {
-      cancelled = true;
-    };
-  }, [key, path]);
-
-  const isLoading = !loaded || loaded.key !== key;
-  // Пока идёт перезагрузка, показываем прежние строки, чтобы таблица не мигала.
-  const rows = loaded?.rows ?? [];
-
-  const patchRows = (fn: (rows: T[]) => T[]) =>
-    setLoaded((prev) => (prev ? { ...prev, rows: fn(prev.rows) } : prev));
+  const patchRows = (fn: (rows: T[]) => T[]) => client.setQueryData<T[]>(key, (rows) => (rows ? fn(rows) : rows));
 
   const create = async (body: Omit<T, 'id'>) => {
     const created = await resource.create<T>(path, body);
-    patchRows((list) => [...list, created]);
+    patchRows((rows) => [...rows, created]);
     return created;
   };
 
   const update = async (id: number, patch: Partial<T>) => {
     const updated = await resource.update<T>(path, id, patch);
-    patchRows((list) => list.map((r) => (r.id === id ? updated : r)));
+    patchRows((rows) => rows.map((r) => (r.id === id ? updated : r)));
     return updated;
   };
 
   const remove = async (id: number) => {
     await resource.remove(path, id);
-    patchRows((list) => list.filter((r) => r.id !== id));
+    patchRows((rows) => rows.filter((r) => r.id !== id));
   };
 
-  const reload = useCallback(() => setVersion((v) => v + 1), []);
-
   return {
-    rows,
-    isLoading,
-    error: isLoading ? null : (loaded?.error ?? null),
+    rows: query.data ?? (NO_ROWS as T[]),
+    /** Данных ещё нет совсем; при фоновой перезагрузке показываются прежние строки. */
+    isLoading: query.isPending,
+    error: query.error ? errorMessage(query.error) : null,
     create,
     update,
     remove,
-    reload,
+    reload: () => void query.refetch(),
   };
 }
 

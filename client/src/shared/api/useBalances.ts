@@ -1,34 +1,23 @@
-import { useEffect, useState } from 'react';
+import { useQueries } from '@tanstack/react-query';
 import { errorMessage } from './http';
+import { queryKeys } from './queryClient';
 import { workloadApi } from './resource';
 import type { Workload, WorkloadBalance } from './types';
 
 /**
- * Баланс выполнения для каждой строки нагрузки.
- * refreshKey меняют после правок плана или расписания, чтобы пересчитать часы.
+ * Баланс выполнения для каждой строки нагрузки. Пересчёт — через useInvalidateSchedule
+ * (после правок расписания) или useInvalidateBalances (после правки плана).
  */
-export function useBalances(rows: Workload[], refreshKey: number | string = 0) {
-  const ids = rows.map((r) => r.id).join(',');
-  const key = `${refreshKey}:${ids}`;
-  const [state, setState] = useState<{ key: string; map: Record<number, WorkloadBalance>; error: string | null }>({
-    key: '',
-    map: {},
-    error: null,
+export function useBalances(rows: Workload[]) {
+  const results = useQueries({
+    queries: rows.map((r) => ({ queryKey: queryKeys.balance(r.id), queryFn: () => workloadApi.balance(r.id) })),
   });
-
-  useEffect(() => {
-    if (!ids) return;
-    let cancelled = false;
-    const list = ids.split(',').map(Number);
-    Promise.all(list.map((id) => workloadApi.balance(id)))
-      .then((results) => {
-        if (!cancelled) setState({ key, map: Object.fromEntries(results.map((b) => [b.workload_id, b])), error: null });
-      })
-      .catch((e) => !cancelled && setState((s) => ({ ...s, key, error: errorMessage(e) })));
-    return () => {
-      cancelled = true;
-    };
-  }, [key, ids]);
-
-  return { balances: state.map, error: state.error, isLoading: state.key !== key && Boolean(ids) };
+  const balances: Record<number, WorkloadBalance> = {};
+  for (const r of results) if (r.data) balances[r.data.workload_id] = r.data;
+  const failed = results.find((r) => r.error);
+  return {
+    balances,
+    error: failed ? errorMessage(failed.error) : null,
+    isLoading: results.some((r) => r.isPending),
+  };
 }

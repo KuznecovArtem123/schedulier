@@ -1,12 +1,13 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { errorMessage } from '@/shared/api/http';
+import { queryKeys, useInvalidateSchedule } from '@/shared/api/queryClient';
 import { resource, scheduleApi } from '@/shared/api/resource';
 import type {
   ApiLesson,
   Classroom,
   Discipline,
   Group,
-  LessonTeacherDisplay,
   LessonType,
   Teacher,
   TeacherLesson,
@@ -82,28 +83,14 @@ function initialDraft(target: LessonPanelTarget, defaultTypeId: number | undefin
   };
 }
 
-function TeachersBlock({ lesson, teachers, onChanged }: { lesson: ApiLesson; teachers: Teacher[]; onChanged: () => void }) {
-  const [list, setList] = useState<{ lessonId: number; rows: LessonTeacherDisplay[] } | null>(null);
+function TeachersBlock({ lesson, teachers }: { lesson: ApiLesson; teachers: Teacher[] }) {
+  const invalidateSchedule = useInvalidateSchedule();
+  const { data: rows, error: loadError } = useQuery({
+    queryKey: queryKeys.lessonTeachers(lesson.id),
+    queryFn: () => scheduleApi.lessonTeachers(lesson.id),
+  });
   const [adding, setAdding] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [version, setVersion] = useState(0);
-
-  useEffect(() => {
-    let cancelled = false;
-    scheduleApi
-      .lessonTeachers(lesson.id)
-      .then((rows) => !cancelled && setList({ lessonId: lesson.id, rows }))
-      .catch((e) => !cancelled && setError(errorMessage(e)));
-    return () => {
-      cancelled = true;
-    };
-  }, [lesson.id, version]);
-
-  const rows = list?.lessonId === lesson.id ? list.rows : null;
-  const refresh = () => {
-    setVersion((v) => v + 1);
-    onChanged();
-  };
 
   const add = async () => {
     if (!adding) return;
@@ -111,7 +98,7 @@ function TeachersBlock({ lesson, teachers, onChanged }: { lesson: ApiLesson; tea
     try {
       await resource.create<TeacherLesson>('/schedule/lesson-teachers', { teacher_id: Number(adding), lesson_id: lesson.id });
       setAdding('');
-      refresh();
+      await invalidateSchedule();
     } catch (e) {
       setError(errorMessage(e));
     }
@@ -121,19 +108,20 @@ function TeachersBlock({ lesson, teachers, onChanged }: { lesson: ApiLesson; tea
     setError(null);
     try {
       await resource.remove('/schedule/lesson-teachers', id);
-      refresh();
+      await invalidateSchedule();
     } catch (e) {
       setError(errorMessage(e));
     }
   };
 
   const assigned = new Set(rows?.map((r) => r.teacher_id));
+  const shownError = error ?? (loadError ? errorMessage(loadError) : null);
 
   return (
     <section className="lesson-teachers">
       <h3>Преподаватели</h3>
-      {error && <Notice tone="error">{error}</Notice>}
-      {rows === null ? (
+      {shownError && <Notice tone="error">{shownError}</Notice>}
+      {rows === undefined ? (
         <p className="muted">Загружаем</p>
       ) : rows.length === 0 ? (
         <p className="muted">Никто не назначен. Пара не засчитается в нагрузку, пока нет преподавателя.</p>
@@ -179,10 +167,10 @@ interface LessonPanelProps {
   lookups: LessonLookups;
   quickFill?: QuickFillOption[];
   onClose: () => void;
-  onChanged: () => void;
 }
 
-export function LessonPanel({ target, lookups, quickFill, onClose, onChanged }: LessonPanelProps) {
+export function LessonPanel({ target, lookups, quickFill, onClose }: LessonPanelProps) {
+  const invalidateSchedule = useInvalidateSchedule();
   const [draft, setDraft] = useState<Draft>(() => initialDraft(target, lookups.lessonTypes[0]?.id));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -210,15 +198,15 @@ export function LessonPanel({ target, lookups, quickFill, onClose, onChanged }: 
     try {
       if (lesson) {
         await resource.update<ApiLesson>('/schedule/lessons', lesson.id, payload);
-        onChanged();
+        void invalidateSchedule();
         onClose();
       } else {
         const created = await resource.create<ApiLesson>('/schedule/lessons', payload);
-        onChanged();
+        void invalidateSchedule();
         if (draft.teacher_id) {
           try {
             await resource.create('/schedule/lesson-teachers', { teacher_id: Number(draft.teacher_id), lesson_id: created.id });
-            onChanged();
+            void invalidateSchedule();
           } catch (err) {
             setError(`Пара поставлена, но преподаватель не назначен. ${errorMessage(err)}`);
             return;
@@ -238,7 +226,7 @@ export function LessonPanel({ target, lookups, quickFill, onClose, onChanged }: 
     setError(null);
     try {
       await deleteLesson(lesson.id);
-      onChanged();
+      void invalidateSchedule();
       onClose();
     } catch (err) {
       setError(errorMessage(err));
@@ -405,7 +393,7 @@ export function LessonPanel({ target, lookups, quickFill, onClose, onChanged }: 
         )}
       </form>
 
-      {lesson && <TeachersBlock lesson={lesson} teachers={lookups.teachers} onChanged={onChanged} />}
+      {lesson && <TeachersBlock lesson={lesson} teachers={lookups.teachers} />}
     </SidePanel>
   );
 }
