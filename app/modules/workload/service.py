@@ -1,9 +1,9 @@
 from collections import Counter
 
-from fastapi import HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.errors import Conflict, NotFound
 from app.modules.catalog.models import AcademicPeriod, LessonType
 from app.modules.scheduling.models import Lesson, TeacherLesson
 from app.modules.workload.models import Workload, WorkloadHours
@@ -15,10 +15,10 @@ NON_COUNTED_TYPES = {"defense", "curator_hour"}
 async def calculate_balance(session: AsyncSession, workload_id: int) -> dict:
     workload = await session.get(Workload, workload_id)
     if workload is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="workload not found")
+        raise NotFound("workload")
     period = await session.get(AcademicPeriod, workload.academic_period_id)
     if period is None:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="workload references a missing period")
+        raise Conflict("workload_period_missing", "workload references a missing period")
 
     planned_result = await session.execute(
         select(LessonType.code, WorkloadHours.hours)

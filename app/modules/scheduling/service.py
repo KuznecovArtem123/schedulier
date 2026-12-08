@@ -1,9 +1,9 @@
 from typing import Any
 
-from fastapi import HTTPException, status
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.errors import Conflict, NotFound
 from app.modules.catalog.models import TimeSlot
 from app.modules.scheduling.models import Lesson, TeacherLesson
 
@@ -16,7 +16,7 @@ async def validate_lesson_values(
 ) -> None:
     slot = await session.get(TimeSlot, values["timeslot_id"])
     if slot is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="timeslot not found")
+        raise NotFound("timeslot", code="timeslot_not_found")
 
     overlaps = (
         select(Lesson.id)
@@ -40,7 +40,7 @@ async def validate_lesson_values(
             or_(Lesson.subgroup.is_(None), Lesson.subgroup == subgroup)
         )
     if await session.scalar(group_conflicts.limit(1)) is not None:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="group has an overlapping lesson")
+        raise Conflict("group_overlap", "group has an overlapping lesson")
 
     if exclude_lesson_id is not None:
         teacher_ids = await session.scalars(
@@ -98,16 +98,16 @@ async def validate_teacher_availability(
         .limit(1)
     )
     if await session.scalar(conflict) is not None:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="teacher has an overlapping lesson")
+        raise Conflict("teacher_overlap", "teacher has an overlapping lesson")
 
 
 async def validate_teacher_lesson_create(session: AsyncSession, values: dict[str, Any]) -> None:
     lesson = await session.get(Lesson, values["lesson_id"])
     if lesson is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="lesson not found")
+        raise NotFound("lesson", code="lesson_not_found")
     slot = await session.get(TimeSlot, lesson.timeslot_id)
     if slot is None:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="lesson references a missing timeslot")
+        raise Conflict("lesson_timeslot_missing", "lesson references a missing timeslot")
     await validate_teacher_availability(
         session,
         teacher_id=values["teacher_id"],

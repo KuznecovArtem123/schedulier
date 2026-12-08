@@ -3,52 +3,51 @@ export const API_PREFIX = `${BASE}/api/v1`;
 
 export class ApiError extends Error {
   readonly status: number;
+  /** Код ошибки сервера (app/core/errors.py); null — ответ без кода, например 422 от FastAPI. */
+  readonly code: string | null;
   readonly detail: string;
 
-  constructor(status: number, detail: string) {
-    super(translateDetail(status, detail));
+  constructor(status: number, code: string | null, detail: string) {
+    super(userMessage(status, code, detail));
     this.status = status;
+    this.code = code;
     this.detail = detail;
   }
 }
 
-// Сервер отвечает по-английски; пользователю показываем понятный текст.
-const DETAILS: Record<string, string> = {
-  'group has an overlapping lesson': 'У группы уже есть занятие в это время. Выберите другую пару или подгруппу.',
-  'teacher has an overlapping lesson': 'Преподаватель уже ведёт занятие в это время.',
-  'timeslot not found': 'Такой пары нет в сетке звонков.',
-  'lesson not found': 'Занятие не найдено — возможно, его уже удалили.',
-  'record conflicts with existing data or references a missing record':
-    'Такая запись уже есть или ссылается на удалённые данные. Проверьте уникальные поля.',
-  'record is still referenced by other data':
-    'Запись используется в других данных. Сначала удалите или измените связанные записи.',
-  'workload not found': 'Строка нагрузки не найдена.',
-  'workload references a missing period': 'В нагрузке указан несуществующий учебный период.',
-  'no day-specific or default bell schedule is configured':
-    'Не задана сетка звонков: отметьте основную сетку в справочниках.',
+const MESSAGES: Record<string, string> = {
+  group_overlap: 'У группы уже есть занятие в это время. Выберите другую пару или подгруппу.',
+  teacher_overlap: 'Преподаватель уже ведёт занятие в это время.',
+  timeslot_not_found: 'Такой пары нет в сетке звонков.',
+  timeslot_in_use: 'Этот слот уже используется в расписании. Для новой сетки звонков создайте новый слот.',
+  lesson_not_found: 'Занятие не найдено — возможно, его уже удалили.',
+  lesson_timeslot_missing: 'Занятие ссылается на пару, которой больше нет в сетке звонков.',
+  no_bell_schedule: 'Не задана сетка звонков: отметьте основную сетку в справочниках.',
+  workload_period_missing: 'В нагрузке указан несуществующий учебный период.',
+  not_found: 'Запись не найдена — возможно, её уже удалили.',
+  integrity: 'Такая запись уже есть или ссылается на удалённые данные. Проверьте уникальные поля.',
+  in_use: 'Запись используется в других данных. Сначала удалите или измените связанные записи.',
 };
 
-function translateDetail(status: number, detail: string): string {
-  if (DETAILS[detail]) return DETAILS[detail];
-  if (detail.includes('timeslot') && status === 409) {
-    return 'Этот слот уже используется в расписании. Для новой сетки звонков создайте новый слот.';
-  }
+function userMessage(status: number, code: string | null, detail: string): string {
+  if (code && MESSAGES[code]) return MESSAGES[code];
   if (status === 422) return 'Сервер не принял данные: проверьте заполнение полей.';
   if (status >= 500) return 'Сервер не смог обработать запрос. Попробуйте ещё раз.';
   return detail || `Ошибка ${status}`;
 }
 
-async function readDetail(response: Response): Promise<string> {
+async function readError(response: Response): Promise<{ code: string | null; detail: string }> {
   try {
     const body = await response.json();
-    if (typeof body?.detail === 'string') return body.detail;
+    const code = typeof body?.code === 'string' ? body.code : null;
+    if (typeof body?.detail === 'string') return { code, detail: body.detail };
     if (Array.isArray(body?.detail)) {
-      return body.detail.map((d: { msg?: string }) => d.msg).filter(Boolean).join('; ');
+      return { code, detail: body.detail.map((d: { msg?: string }) => d.msg).filter(Boolean).join('; ') };
     }
   } catch {
     // тело не JSON
   }
-  return response.statusText;
+  return { code: null, detail: response.statusText };
 }
 
 export async function http<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -62,7 +61,8 @@ export async function http<T>(path: string, init: RequestInit = {}): Promise<T> 
     throw new Error('Нет связи с сервером. Проверьте, что API запущено.');
   }
   if (!response.ok) {
-    throw new ApiError(response.status, await readDetail(response));
+    const { code, detail } = await readError(response);
+    throw new ApiError(response.status, code, detail);
   }
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;

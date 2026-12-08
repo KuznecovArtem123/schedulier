@@ -1,13 +1,13 @@
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, Query, Response, status
 from pydantic import BaseModel
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import get_session
+from app.core.errors import NotFound
 
 
 def build_crud_router(
@@ -21,7 +21,11 @@ def build_crud_router(
     before_create: Callable[[AsyncSession, dict[str, Any]], Awaitable[None]] | None = None,
     before_update: Callable[[AsyncSession, Any, dict[str, Any]], Awaitable[None]] | None = None,
 ) -> APIRouter:
-    """Register predictable CRUD routes for a simple reference entity."""
+    """Register predictable CRUD routes for a simple reference entity.
+
+    Constraint violations on commit are turned into 409 responses by the IntegrityError handler
+    in app.core.errors.
+    """
     router = APIRouter(prefix=prefix, tags=[tag])
     entity = model.__tablename__
     collection_path = "" if prefix else "/"
@@ -29,7 +33,7 @@ def build_crud_router(
     async def get_or_404(session: AsyncSession, record_id: int) -> Any:
         record = await session.get(model, record_id)
         if record is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"{entity} not found")
+            raise NotFound(entity)
         return record
 
     async def list_records(
@@ -58,14 +62,7 @@ def build_crud_router(
             await before_create(session, values)
         record = model(**values)
         session.add(record)
-        try:
-            await session.commit()
-        except IntegrityError as exc:
-            await session.rollback()
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="record conflicts with existing data or references a missing record",
-            ) from exc
+        await session.commit()
         await session.refresh(record)
         return record
 
@@ -86,14 +83,7 @@ def build_crud_router(
             await before_update(session, record, values)
         for field, value in values.items():
             setattr(record, field, value)
-        try:
-            await session.commit()
-        except IntegrityError as exc:
-            await session.rollback()
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="record conflicts with existing data or references a missing record",
-            ) from exc
+        await session.commit()
         await session.refresh(record)
         return record
 
@@ -103,14 +93,7 @@ def build_crud_router(
     async def delete_record(record_id: int, session: AsyncSession = Depends(get_session)) -> Response:
         record = await get_or_404(session, record_id)
         await session.delete(record)
-        try:
-            await session.commit()
-        except IntegrityError as exc:
-            await session.rollback()
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="record is still referenced by other data",
-            ) from exc
+        await session.commit()
         return Response(status_code=status.HTTP_204_NO_CONTENT)
 
     delete_record.__name__ = f"delete_{entity}"

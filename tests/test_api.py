@@ -85,6 +85,7 @@ async def test_lesson_type_crud(client: AsyncClient):
         json={"code": "seminar"},
     )
     assert duplicate_update.status_code == 409
+    assert duplicate_update.json()["code"] == "integrity"
 
     missing_get = await client.get(f"{API}/catalog/lesson-types/9999")
     missing_patch = await client.patch(f"{API}/catalog/lesson-types/9999", json={"name": "Missing"})
@@ -181,6 +182,7 @@ async def test_day_schedule_crud_errors_and_no_default(client: AsyncClient):
 
     no_default = await client.get(f"{API}/schedule/day/{day.isoformat()}")
     assert no_default.status_code == 409
+    assert no_default.json()["code"] == "no_bell_schedule"
 
     missing = await client.get(f"{API}/catalog/day-schedules/{day.isoformat()}")
     missing_patch = await client.patch(f"{API}/catalog/day-schedules/{day.isoformat()}", json={})
@@ -267,12 +269,14 @@ async def test_schedule_uses_date_override_and_default(client: AsyncClient):
 
     referenced_type_delete = await client.delete(f"{API}/catalog/lesson-types/{lesson_type['id']}")
     assert referenced_type_delete.status_code == 409
+    assert referenced_type_delete.json()["code"] == "in_use"
 
     protected_slot_update = await client.patch(
         f"{API}/catalog/timeslots/{slot['id']}",
         json={"start_time": "08:45:00"},
     )
     assert protected_slot_update.status_code == 409
+    assert protected_slot_update.json()["code"] == "timeslot_in_use"
     empty_slot_update = await client.patch(f"{API}/catalog/timeslots/{slot['id']}", json={})
     assert empty_slot_update.status_code == 200
 
@@ -305,6 +309,7 @@ async def test_schedule_uses_date_override_and_default(client: AsyncClient):
         },
     )
     assert overlap.status_code == 409
+    assert overlap.json()["code"] == "group_overlap"
 
     assignment = await post(
         client,
@@ -429,6 +434,7 @@ async def test_group_overlap_subgroups_and_lesson_updates(client: AsyncClient):
         },
     )
     assert missing_slot.status_code == 404
+    assert missing_slot.json()["code"] == "timeslot_not_found"
 
 
 @pytest.mark.asyncio
@@ -508,6 +514,7 @@ async def test_teacher_lesson_conflicts_and_effective_role(client: AsyncClient):
         json={"teacher_id": teacher_a["id"], "lesson_id": lesson_b["id"]},
     )
     assert teacher_conflict.status_code == 409
+    assert teacher_conflict.json()["code"] == "teacher_overlap"
     teacher_b_link = await post(
         client,
         "/schedule/lesson-teachers",
@@ -529,6 +536,7 @@ async def test_teacher_lesson_conflicts_and_effective_role(client: AsyncClient):
         json={"teacher_id": teacher_b["id"], "lesson_id": 9999},
     )
     assert missing_lesson_assignment.status_code == 404
+    assert missing_lesson_assignment.json()["code"] == "lesson_not_found"
     missing_teacher_list = await client.get(f"{API}/schedule/lessons/9999/teachers")
     assert missing_teacher_list.status_code == 404
 
@@ -654,6 +662,7 @@ async def test_workload_hours_and_balance(client: AsyncClient):
     assert workload_patch.status_code == 200
     blocked_workload_delete = await client.delete(f"{API}/workload/{workload['id']}")
     assert blocked_workload_delete.status_code == 409
+    assert blocked_workload_delete.json()["code"] == "in_use"
 
     hours_list = await client.get(f"{API}/workload/hours")
     hours_read = await client.get(f"{API}/workload/hours/{planned['id']}")
@@ -666,6 +675,7 @@ async def test_workload_hours_and_balance(client: AsyncClient):
 
     missing_balance = await client.get(f"{API}/workload/9999/balance")
     assert missing_balance.status_code == 404
+    assert missing_balance.json()["code"] == "not_found"
 
     updated = await client.patch(
         f"{API}/workload/hours/{planned['id']}",

@@ -1,11 +1,12 @@
 from datetime import date
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.crud import build_crud_router
 from app.core.db import get_session
+from app.core.errors import Conflict, NotFound
 from app.modules.catalog.models import BellSchedule, DaySchedule, TimeSlot
 from app.modules.scheduling.models import Lesson, TeacherLesson
 from app.modules.scheduling.schemas import (
@@ -54,10 +55,7 @@ async def list_day_schedule(
         select(BellSchedule.id).where(BellSchedule.is_default.is_(True)).order_by(BellSchedule.id).limit(1)
     )
     if schedule_id is None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="no day-specific or default bell schedule is configured",
-        )
+        raise Conflict("no_bell_schedule", "no day-specific or default bell schedule is configured")
 
     query = (
         select(Lesson)
@@ -80,7 +78,7 @@ async def list_lesson_teachers(
     session: AsyncSession = Depends(get_session),
 ) -> list[LessonTeacherDisplay]:
     if await session.get(Lesson, lesson_id) is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="lesson not found")
+        raise NotFound("lesson")
 
     effective_role_id = func.coalesce(TeacherLesson.teacher_role_id, Teacher.default_teacher_role_id)
     query = (

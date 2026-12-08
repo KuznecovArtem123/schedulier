@@ -1,12 +1,12 @@
 from datetime import date
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.crud import build_crud_router
 from app.core.db import get_session
+from app.core.errors import NotFound
 from app.modules.catalog.service import promote_groups, protect_used_timeslot
 from app.modules.catalog.models import (
     AcademicPeriod,
@@ -117,15 +117,19 @@ async def list_day_schedules(
     return list(result.all())
 
 
+async def get_day_schedule_or_404(session: AsyncSession, day_date: date) -> DaySchedule:
+    record = await session.get(DaySchedule, day_date)
+    if record is None:
+        raise NotFound("day_schedule")
+    return record
+
+
 @router.get("/day-schedules/{day_date}", response_model=DayScheduleRead, tags=["catalog"])
 async def get_day_schedule(
     day_date: date,
     session: AsyncSession = Depends(get_session),
 ) -> DaySchedule:
-    record = await session.get(DaySchedule, day_date)
-    if record is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="day_schedule not found")
-    return record
+    return await get_day_schedule_or_404(session, day_date)
 
 
 @router.post(
@@ -137,14 +141,7 @@ async def create_day_schedule(
 ) -> DaySchedule:
     record = DaySchedule(**payload.model_dump())
     session.add(record)
-    try:
-        await session.commit()
-    except IntegrityError as exc:
-        await session.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="day already has a schedule or bell_schedule_id is invalid",
-        ) from exc
+    await session.commit()
     await session.refresh(record)
     return record
 
@@ -155,16 +152,10 @@ async def update_day_schedule(
     payload: DayScheduleUpdate,
     session: AsyncSession = Depends(get_session),
 ) -> DaySchedule:
-    record = await session.get(DaySchedule, day_date)
-    if record is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="day_schedule not found")
+    record = await get_day_schedule_or_404(session, day_date)
     for field, value in payload.model_dump(exclude_unset=True).items():
         setattr(record, field, value)
-    try:
-        await session.commit()
-    except IntegrityError as exc:
-        await session.rollback()
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="bell_schedule_id is invalid") from exc
+    await session.commit()
     await session.refresh(record)
     return record
 
@@ -174,9 +165,7 @@ async def delete_day_schedule(
     day_date: date,
     session: AsyncSession = Depends(get_session),
 ) -> Response:
-    record = await session.get(DaySchedule, day_date)
-    if record is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="day_schedule not found")
+    record = await get_day_schedule_or_404(session, day_date)
     await session.delete(record)
     await session.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
