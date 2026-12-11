@@ -1,5 +1,44 @@
 from datetime import date as DateType
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+
+class ScheduleSheetSelection(BaseModel):
+    sheet_name: str | None = Field(default=None, min_length=1, max_length=31)
+    groups: list[str] = Field(min_length=1, max_length=2)
+
+    @field_validator("groups")
+    @classmethod
+    def clean_groups(cls, groups: list[str]) -> list[str]:
+        normalized = [group.strip() for group in groups]
+        if any(not group for group in normalized):
+            raise ValueError("group codes cannot be empty")
+        if len(set(normalized)) != len(normalized):
+            raise ValueError("a group can appear only once on a sheet")
+        return normalized
+
+
+class WeeklyScheduleExportRequest(BaseModel):
+    week_start: DateType
+    sheets: list[ScheduleSheetSelection] = Field(min_length=1, max_length=20)
+    deputy_director_name: str | None = Field(default=None, max_length=200)
+    director_name: str | None = Field(default=None, max_length=200)
+    dispatcher_name: str | None = Field(default=None, max_length=200)
+
+    @field_validator("deputy_director_name", "director_name", "dispatcher_name")
+    @classmethod
+    def clean_signatory_names(cls, name: str | None) -> str | None:
+        if name is None:
+            return None
+        return name.strip() or None
+
+    @model_validator(mode="after")
+    def validate_week_and_names(self):
+        if self.week_start.weekday() != 0:
+            raise ValueError("week_start must be a Monday")
+        names = [sheet.sheet_name.casefold() for sheet in self.sheets if sheet.sheet_name]
+        if len(set(names)) != len(names):
+            raise ValueError("sheet names must be unique")
+        return self
 
 
 class LessonCreate(BaseModel):

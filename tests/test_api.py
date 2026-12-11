@@ -1,9 +1,82 @@
 from datetime import date
+from io import BytesIO
 
+import openpyxl
 import pytest
 from httpx import AsyncClient
 
+from app.modules.scheduling.export_service import (
+    TEMPLATE_PATH,
+    _extend_template_to_full_week,
+    _fit_content_row_heights,
+    _lesson_subject,
+    _normalize_pair_layout,
+    _set_signatory_names,
+    _teacher_label,
+)
+
 API = "/api/v1"
+
+
+def test_teacher_label_preserves_teacher_role_prefixes():
+    assert _teacher_label("преп. Иванов И. И.", has_role=True) == "преп. Иванов И. И."
+    assert _teacher_label("ст. преп. Федосеева В. Н.", has_role=True) == "ст. преп. Федосеева В. Н."
+    assert _teacher_label("Иванов И. И.") == "преп. Иванов И. И."
+
+
+def test_lesson_subject_uses_lesson_type_name_from_database():
+    lesson = {
+        "discipline": "История",
+        "display_name": None,
+        "lesson_type": "Practice",
+        "subgroup": None,
+    }
+    assert _lesson_subject(lesson) == "История (Practice)"
+
+
+def test_export_template_has_saturday_slots_without_sunday():
+    workbook = openpyxl.load_workbook(TEMPLATE_PATH)
+    for sheet_name in ("C5226", "C7126, C2126"):
+        sheet = workbook[sheet_name]
+        _extend_template_to_full_week(sheet)
+        assert sheet.max_row == 98
+        assert sheet["A98"].value.startswith("В расписании возможны изменения")
+        assert not any(
+            cell.value == "Воскресенье"
+            for row in sheet.iter_rows()
+            for cell in row
+        )
+
+
+def test_export_row_height_grows_for_wrapped_text():
+    workbook = openpyxl.load_workbook(TEMPLATE_PATH)
+    worksheet = workbook["C5226"]
+    styles = workbook["_schedule_styles"]
+    _normalize_pair_layout(worksheet, [8], styles, 1)
+    base_height = styles.row_dimensions[1].height
+    worksheet["C9"] = "Очень длинное название дисциплины " * 30
+    worksheet["C10"] = None
+
+    _fit_content_row_heights(worksheet, [8], styles, 1)
+
+    assert worksheet.row_dimensions[9].height > base_height
+    assert worksheet.row_dimensions[10].height == styles.row_dimensions[2].height
+
+
+def test_export_signatory_names_optional_and_overridable():
+    workbook = openpyxl.load_workbook(TEMPLATE_PATH)
+    worksheet = workbook["C5226"]
+    _extend_template_to_full_week(worksheet)
+
+    _set_signatory_names(worksheet, None, None, None)
+    assert worksheet["A3"].value == "_____________"
+    assert worksheet["F3"].value == "_____________"
+    assert worksheet["A98"].value == "В расписании возможны изменения. Диспетчер:  "
+
+    _set_signatory_names(worksheet, "Замдиректор", "Директор", "Диспетчер")
+    assert worksheet["A3"].value == "_____________Замдиректор"
+    assert worksheet["F3"].value == "_____________Директор"
+    assert worksheet["A98"].value == "В расписании возможны изменения. Диспетчер:  Диспетчер"
 
 
 async def post(client: AsyncClient, path: str, payload: dict) -> dict:
@@ -694,6 +767,247 @@ async def test_workload_hours_and_balance(client: AsyncClient):
     assert shared_lesson_balance.status_code == 200
     assert shared_lesson_balance.json()["completed_hours"]["practice"] == 0
     assert shared_lesson_balance.json()["remaining_hours"]["practice"] == 6
+
+
+@pytest.mark.asyncio
+async def test_weekly_xlsx_export_renders_monday_to_saturday(client: AsyncClient):
+    week_start = date(2026, 12, 14)
+    group_one = await create_group(client, "export-one")
+    group_two = await create_group(client, "export-two")
+    lesson_type = await post(client, "/catalog/lesson-types", {"code": "lecture", "name": "Лекция"})
+    discipline = await post(client, "/catalog/disciplines", {"name": "Алгебра"})
+    biology = await post(client, "/catalog/disciplines", {"name": "Биология"})
+    room = await post(client, "/catalog/classrooms", {"name": "Аудитория 101", "seats": 30})
+    subgroup_room = await post(client, "/catalog/classrooms", {"name": "Аудитория 102", "seats": 30})
+    role = await post(
+        client,
+        "/teachers/roles",
+        {"code": "teacher", "name": "Преподаватель", "abbreviation": "преп."},
+    )
+    teacher_two = await post(
+        client,
+        "/teachers/",
+        {"first_name": "Мария", "last_name": "Петрова", "patronymic": "Ивановна"},
+    )
+    teacher = await post(
+        client,
+        "/teachers/",
+        {
+            "first_name": "Иван",
+            "last_name": "Иванов",
+            "patronymic": "Иванович",
+            "default_teacher_role_id": role["id"],
+        },
+    )
+    schedule = await post(
+        client,
+        "/catalog/bell-schedules",
+        {"name": "Export schedule", "is_default": True},
+    )
+    slots = []
+    for number, start, end in (
+        (1, "09:00:00", "10:20:00"),
+        (2, "10:30:00", "11:50:00"),
+        (6, "17:05:00", "18:25:00"),
+        (7, "18:35:00", "19:55:00"),
+    ):
+        slots.append(
+            await post(
+                client,
+                "/catalog/timeslots",
+                {"start_time": start, "end_time": end, "lesson_number": number,
+                 "bell_schedule_id": schedule["id"]},
+            )
+        )
+
+    monday_lesson = await post(
+        client,
+        "/schedule/lessons",
+        {
+            "discipline_id": discipline["id"],
+            "group_id": group_one["id"],
+            "classroom_id": room["id"],
+            "timeslot_id": slots[0]["id"],
+            "date": week_start.isoformat(),
+            "lesson_type_id": lesson_type["id"],
+            "subgroup": 2,
+        },
+    )
+    await post(
+        client,
+        "/schedule/lesson-teachers",
+        {"teacher_id": teacher["id"], "lesson_id": monday_lesson["id"]},
+    )
+    subgroup_one_lesson = await post(
+        client,
+        "/schedule/lessons",
+        {
+            "discipline_id": discipline["id"],
+            "group_id": group_one["id"],
+            "classroom_id": subgroup_room["id"],
+            "timeslot_id": slots[0]["id"],
+            "date": week_start.isoformat(),
+            "lesson_type_id": lesson_type["id"],
+            "subgroup": 1,
+        },
+    )
+    await post(
+        client,
+        "/schedule/lesson-teachers",
+        {"teacher_id": teacher_two["id"], "lesson_id": subgroup_one_lesson["id"]},
+    )
+    tuesday = week_start.replace(day=15)
+    for subgroup in (2, 1):
+        await post(
+            client,
+            "/schedule/lessons",
+            {
+                "discipline_id": discipline["id"],
+                "group_id": group_one["id"],
+                "classroom_id": room["id"],
+                "timeslot_id": slots[0]["id"],
+                "date": tuesday.isoformat(),
+                "lesson_type_id": lesson_type["id"],
+                "subgroup": subgroup,
+            },
+        )
+    await post(
+        client,
+        "/schedule/lessons",
+        {
+            "discipline_id": biology["id"],
+            "group_id": group_one["id"],
+            "timeslot_id": slots[1]["id"],
+            "date": week_start.isoformat(),
+            "lesson_type_id": lesson_type["id"],
+        },
+    )
+    await post(
+        client,
+        "/schedule/lessons",
+        {
+            "discipline_id": discipline["id"],
+            "group_id": group_two["id"],
+            "timeslot_id": slots[0]["id"],
+            "date": week_start.isoformat(),
+            "lesson_type_id": lesson_type["id"],
+        },
+    )
+    sunday = week_start.replace(day=20)
+    saturday = week_start.replace(day=19)
+    for slot_index in (2, 3):
+        await post(
+            client,
+            "/schedule/lessons",
+            {
+                "discipline_id": discipline["id"],
+                "group_id": group_one["id"],
+                "timeslot_id": slots[slot_index]["id"],
+                "date": saturday.isoformat(),
+                "lesson_type_id": lesson_type["id"],
+            },
+        )
+    await post(
+        client,
+        "/schedule/lessons",
+        {
+            "group_id": group_one["id"],
+            "timeslot_id": slots[1]["id"],
+            "date": sunday.isoformat(),
+            "lesson_type_id": lesson_type["id"],
+            "display_name": "Sunday-only marker",
+        },
+    )
+
+    response = await client.post(
+        f"{API}/schedule/export/xlsx",
+        json={
+            "week_start": week_start.isoformat(),
+            "deputy_director_name": "Иванова И. И.",
+            "director_name": "Петров П. П.",
+            "dispatcher_name": "Сидорова С. С.",
+            "sheets": [
+                {"sheet_name": "Одна группа", "groups": [group_one["code"]]},
+                {"sheet_name": "Две группы", "groups": [group_one["code"], group_two["code"]]},
+            ],
+        },
+    )
+    assert response.status_code == 200, response.text
+    assert response.headers["content-type"].startswith(
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    )
+    assert "schedule_2026-12-14.xlsx" in response.headers["content-disposition"]
+
+    workbook = openpyxl.load_workbook(BytesIO(response.content), data_only=True, rich_text=True)
+    assert workbook.sheetnames == ["Одна группа", "Две группы"]
+    single = workbook["Одна группа"]
+    paired = workbook["Две группы"]
+    assert single.max_row == paired.max_row == 98
+    assert single["A3"].value == "_____________Иванова И. И."
+    assert single["F3"].value == "_____________Петров П. П."
+    assert single["A98"].value == "В расписании возможны изменения. Диспетчер:  Сидорова С. С."
+    assert single["C7"].value.startswith(group_one["code"])
+    assert str(single["C9"].value) == "Алгебра 2 подгруппа (Лекция)\nпреп. Иванов И. И."
+    assert str(single["C10"].value) == "Алгебра 1 подгруппа (Лекция)\nпреп. Петрова М. И."
+    assert isinstance(single["C9"].value, str)
+    assert isinstance(single["C10"].value, str)
+    assert single["C9"].font.bold is True
+    assert single["C10"].font.bold is True
+    assert single["C9"].font.italic is False
+    assert single["C10"].font.italic is False
+    assert single["C9"].border.bottom.style == "thin"
+    assert str(single["C11"].value) == "Биология (Лекция)"
+    # Rows with content may grow above their empty-slot baseline for readability.
+    assert single.row_dimensions[11].height >= single.row_dimensions[13].height
+    assert single.row_dimensions[12].height >= single.row_dimensions[14].height
+    assert single["C11"].border.bottom.style != "medium"
+    assert single.row_dimensions[9].height == single.row_dimensions[10].height
+    assert single.row_dimensions[9].height > single.row_dimensions[11].height
+    assert single["F9"].value == "Аудитория 101"
+    assert single["F10"].value == "Аудитория 102"
+    assert single["F9"].font.name == single["F10"].font.name
+    assert single["F9"].font.sz == single["F10"].font.sz
+    assert single["F9"].font.bold == single["F10"].font.bold is True
+    assert "F24:F25" not in {str(merged) for merged in single.merged_cells.ranges}
+    assert single["F24"].value == "Аудитория 101"
+    assert single["F25"].value == "Аудитория 101"
+    assert str(paired["C9"].value) == "Алгебра 2 подгруппа (Лекция)\nпреп. Иванов И. И."
+    assert str(paired["C10"].value) == "Алгебра 1 подгруппа (Лекция)\nпреп. Петрова М. И."
+    assert paired["D9"].value == "Аудитория 101"
+    assert paired["D10"].value == "Аудитория 102"
+    assert paired["E9"].value == "Алгебра (Лекция)"
+    assert paired["E9"].border.right.style == "thin"
+    assert paired["E10"].border.right.style == "thin"
+    assert single["A94"].value == 6
+    assert single["C94"].value == "Алгебра (Лекция)"
+    assert single["A96"].value == 7
+    assert single["B94"].number_format == "hh:mm"
+    assert single["C96"].value == "Алгебра (Лекция)"
+    assert single["A98"].value.startswith("В расписании возможны изменения")
+    assert not any(
+        isinstance(cell.value, str) and "Воскресенье" in cell.value
+        for sheet in workbook.worksheets for row in sheet.iter_rows() for cell in row
+    )
+    assert not any(
+        isinstance(cell.value, str) and "Sunday-only marker" in cell.value
+        for sheet in workbook.worksheets for row in sheet.iter_rows() for cell in row
+    )
+    assert monday_lesson["id"]
+
+
+@pytest.mark.asyncio
+async def test_weekly_xlsx_export_validates_mapping(client: AsyncClient):
+    invalid_week = await client.post(
+        f"{API}/schedule/export/xlsx",
+        json={"week_start": "2026-12-15", "sheets": [{"groups": ["C7126"]}]},
+    )
+    assert invalid_week.status_code == 422
+
+    unknown_group = await client.post(
+        f"{API}/schedule/export/xlsx",
+        json={"week_start": "2026-12-14", "sheets": [{"groups": ["UNKNOWN"]}]},
+    )
+    assert unknown_group.status_code == 404
 
 
 @pytest.mark.asyncio

@@ -1,6 +1,8 @@
 from datetime import date
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Query
+from fastapi.responses import StreamingResponse
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -17,7 +19,9 @@ from app.modules.scheduling.schemas import (
     TeacherLessonCreate,
     TeacherLessonRead,
     TeacherLessonUpdate,
+    WeeklyScheduleExportRequest,
 )
+from app.modules.scheduling.export_service import generate_weekly_schedule
 from app.modules.teachers.models import Teacher, TeacherRole
 from app.modules.scheduling.service import (
     validate_lesson_create,
@@ -27,6 +31,19 @@ from app.modules.scheduling.service import (
 )
 
 router = APIRouter(prefix="/schedule")
+
+
+@router.post("/export/xlsx", response_class=StreamingResponse, tags=["schedule"])
+async def export_weekly_schedule(
+    payload: WeeklyScheduleExportRequest,
+    session: AsyncSession = Depends(get_session),
+) -> StreamingResponse:
+    workbook, filename = await generate_weekly_schedule(session, payload)
+    return StreamingResponse(
+        workbook,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}"},
+    )
 
 router.include_router(
     build_crud_router(
