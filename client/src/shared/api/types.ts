@@ -124,3 +124,11 @@ export interface LessonTeacherDisplay {
 }
 
 export type WithId = { id: number };
+
+export interface WeeklyExportRequest {
+  week_start: string;
+  sheets: { sheet_name?: string; groups: string[] }[];
+  deputy_director_name?: string;
+  director_name?: string;
+  dispatcher_name?: string;
+}

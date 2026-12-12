@@ -63,3 +63,9 @@ export function timeToMinutes(time: string): number {
   const [h, m] = time.split(':').map(Number);
   return h * 60 + m;
 }
+
+// В воскресенье уже составляют следующую неделю.
+export function defaultWeek(): string {
+  const today = new Date();
+  return toIsoDate(startOfWeek(weekdayIndex(today) === 6 ? addDays(today, 1) : today));
+}

@@ -1,12 +1,6 @@
 import type { Department, Group, Specialization } from '@/shared/api/types';
-import { addDays, fromIsoDate, startOfWeek, toIsoDate, weekdayIndex } from '@/shared/lib/date';
+import { defaultWeek, fromIsoDate, startOfWeek, toIsoDate } from '@/shared/lib/date';
 import { setSearchParams, useSearchParams } from '@/shared/lib/router';
-
-export function defaultWeek(): string {
-  const today = new Date();
-  // В воскресенье обычно составляют следующую неделю.
-  return toIsoDate(startOfWeek(weekdayIndex(today) === 6 ? addDays(today, 1) : today));
-}
 
 function parseWeek(value: string | null): string {
   if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value) || Number.isNaN(fromIsoDate(value).getTime())) return defaultWeek();

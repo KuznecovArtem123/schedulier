@@ -2,6 +2,7 @@ import { errorMessage } from '@/shared/api/http';
 import { resource } from '@/shared/api/resource';
 import type { ApiLesson, LessonTeacherDisplay, TimeSlot } from '@/shared/api/types';
 import { WEEKDAYS_SHORT, fromIsoDate, weekdayIndex } from '@/shared/lib/date';
+import { plural } from '@/shared/lib/plural';
 import { deleteLesson } from '@/widgets/lesson-panel';
 
 /** Пара — по номеру: в дне, куда вставляют, может действовать другая сетка звонков. */
@@ -190,14 +191,6 @@ export function describeResult(verb: string, r: OpResult & { skipped?: number })
     parts.push(`Не получилось: ${r.failed.length}. ${unique.slice(0, 2).join(' ')}`);
   }
   return { tone: r.failed.length ? 'error' : 'info', text: parts.join(' ') };
-}
-
-export function plural(n: number, one: string, few: string, many: string) {
-  const m10 = n % 10;
-  const m100 = n % 100;
-  if (m10 === 1 && m100 !== 11) return one;
-  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
-  return many;
 }
 
 export const pairs = (n: number) => `${n} ${plural(n, 'пара', 'пары', 'пар')}`;

@@ -7,6 +7,7 @@ const NAV = [
   { to: '/', label: 'Расписание', match: (p: string) => p === '/' },
   { to: '/workload', label: 'Нагрузка', match: (p: string) => p.startsWith('/workload') },
   { to: '/teachers', label: 'Преподаватели', match: (p: string) => p.startsWith('/teachers') },
+  { to: '/reports', label: 'Отчёты', match: (p: string) => p.startsWith('/reports') },
   { to: '/catalog', label: 'Справочники', match: (p: string) => p.startsWith('/catalog') },
 ];
 

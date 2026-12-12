@@ -3,7 +3,7 @@ import type { Discipline, LessonType, Teacher, Workload, WorkloadBalance } from 
 import { teacherShortName } from '@/shared/config/labels';
 import { lessonTypeShort, typeColors } from '@/shared/config/lessonTypes';
 import { EmptyState, Link, Meter, Skeleton } from '@/shared/ui';
-import { plural } from '../model/weekOps';
+import { plural } from '@/shared/lib/plural';
 
 export interface PaletteDragData {
   kind: 'workload';

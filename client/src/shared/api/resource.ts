@@ -1,5 +1,5 @@
-import { ApiError, http } from './http';
-import type { ApiLesson, DaySchedule, LessonTeacherDisplay, WorkloadBalance } from './types';
+import { ApiError, http, httpFile } from './http';
+import type { ApiLesson, DaySchedule, WeeklyExportRequest, LessonTeacherDisplay, WorkloadBalance } from './types';
 
 const json = (body: unknown) => JSON.stringify(body);
 const PAGE = 500; // максимум, который принимает build_crud_router
@@ -56,6 +56,12 @@ export const scheduleApi = {
     } else {
       await resource.create(DAY_SCHEDULES, { date, bell_schedule_id: bellId });
     }
+  },
+};
+
+export const reportsApi = {
+  weeklyScheduleXlsx(body: WeeklyExportRequest) {
+    return httpFile('/schedule/export/xlsx', { method: 'POST', body: json(body) }, `schedule_${body.week_start}.xlsx`);
   },
 };
 

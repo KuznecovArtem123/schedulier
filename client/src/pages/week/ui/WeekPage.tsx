@@ -19,12 +19,12 @@ import { useBalances } from '@/shared/api/useBalances';
 import { byId, useCollection } from '@/shared/api/useCollection';
 import { teacherShortName } from '@/shared/config/labels';
 import { lessonTypeShort } from '@/shared/config/lessonTypes';
-import { addDays, formatDayLong, formatWeekRange, fromIsoDate, toIsoDate } from '@/shared/lib/date';
+import { addDays, defaultWeek, formatDayLong, formatWeekRange, fromIsoDate, toIsoDate } from '@/shared/lib/date';
 import { Button, EmptyState, Notice, Skeleton } from '@/shared/ui';
 import { LessonPanel, type LessonPanelTarget, type QuickFillOption } from '@/widgets/lesson-panel';
 import { bellGrid } from '../model/bellGrid';
 import { findRoomConflicts } from '../model/conflicts';
-import { defaultWeek, useWeekFilter } from '../model/useWeekFilter';
+import { useWeekFilter } from '../model/useWeekFilter';
 import { useWeekData } from '../model/useWeekData';
 import {
   buildClipboard,

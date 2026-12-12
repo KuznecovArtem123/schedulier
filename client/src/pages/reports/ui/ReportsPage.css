@@ -1,0 +1,138 @@
+.reports-page { max-width: 1040px; }
+
+.report-head,
+.report-block,
+.report-foot {
+  padding: 20px 24px;
+}
+
+.report-head { border-bottom: 1px solid var(--rule); }
+.report-head p { margin-top: 4px; max-width: 68ch; color: var(--pencil); }
+
+.report-block + .report-block { border-top: 1px solid #edf1f6; }
+.report-block h3 { margin-bottom: 10px; }
+
+.report-hint {
+  margin: -4px 0 14px;
+  max-width: 68ch;
+  font-size: var(--fs-sm);
+  color: var(--pencil);
+}
+
+.report-week-range {
+  margin: 0 6px 0 8px;
+  font-size: var(--fs-lg);
+  font-weight: 600;
+}
+
+.xl-sheets {
+  --no-col: 44px;
+  position: relative;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.xl-sheets::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--no-col) - 1px);
+  width: 2px;
+  background: var(--margin);
+  opacity: 0.8;
+  pointer-events: none;
+}
+
+.xl-sheet {
+  display: grid;
+  grid-template-columns: var(--no-col) minmax(120px, 170px) minmax(120px, 170px) minmax(150px, 1fr) auto;
+  gap: 8px 10px;
+  align-items: center;
+  padding: 6px 0;
+}
+
+.xl-sheet > :nth-child(2) { margin-left: 8px; }
+
+.xl-sheet-head {
+  padding: 0 0 2px;
+  font-size: var(--fs-xs);
+  color: var(--pencil);
+}
+
+.xl-sheet-no {
+  padding-right: 12px;
+  text-align: right;
+  font-size: var(--fs-xl);
+  font-weight: 600;
+  line-height: 1;
+  color: var(--violet);
+}
+
+.xl-sheet.has-problem .xl-sheet-no { color: var(--margin); }
+
+.xl-sheet-problem {
+  grid-column: 2 / -1;
+  margin: -2px 0 4px 8px;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: #a3263a;
+}
+
+.xl-empty {
+  max-width: 60ch;
+  padding: 14px 16px;
+  border: 1px dashed var(--rule-strong);
+  border-radius: var(--r-ctl);
+  background: rgba(255, 255, 255, 0.6);
+  color: var(--pencil);
+}
+
+.xl-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  margin-top: 14px;
+}
+
+.xl-course { width: auto; min-width: 230px; height: 36px; }
+
+.report-signers {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.report-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  border-top: 1px solid var(--rule);
+  background: #fafbfe;
+  border-radius: 0 0 var(--r-sheet) var(--r-sheet);
+}
+
+.report-foot-summary { font-size: var(--fs-sm); color: var(--pencil); }
+.report-foot-summary b { font-weight: 600; color: var(--ink); }
+
+.report-notice { flex-basis: 100%; }
+
+@media (max-width: 760px) {
+  .report-head,
+  .report-block,
+  .report-foot { padding: 16px; }
+
+  .xl-sheets { --no-col: 32px; }
+  .xl-sheet { grid-template-columns: var(--no-col) 1fr 1fr; }
+  .xl-sheet-head { display: none; }
+  .xl-sheet-no { grid-row: span 3; align-self: start; padding-top: 8px; font-size: var(--fs-lg); }
+  .xl-sheet .input,
+  .xl-sheet .btn { grid-column: 2 / -1; margin-left: 8px; }
+  .xl-sheet .btn { justify-self: start; margin: -4px 0 0; }
+  .xl-sheet + .xl-sheet { padding-top: 12px; }
+
+  .report-signers { grid-template-columns: 1fr; }
+}
