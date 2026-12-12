@@ -12,6 +12,7 @@ import type {
   LessonType,
   Specialization,
   Teacher,
+  TeacherDiscipline,
   TimeSlot,
   Workload,
 } from '@/shared/api/types';
@@ -64,6 +65,7 @@ export function WeekPage() {
   const disciplines = useCollection<Discipline>('/catalog/disciplines');
   const classrooms = useCollection<Classroom>('/catalog/classrooms');
   const teachers = useCollection<Teacher>('/teachers');
+  const teacherDisciplines = useCollection<TeacherDiscipline>('/teachers/disciplines');
   const workload = useCollection<Workload>('/workload');
   const periods = useCollection<AcademicPeriod>('/catalog/academic-periods');
   const lessonTypes = useCollection<LessonType>('/catalog/lesson-types');
@@ -288,6 +290,7 @@ export function WeekPage() {
     disciplines: [...disciplines.rows].sort((a, b) => a.name.localeCompare(b.name, 'ru')),
     classrooms: [...classrooms.rows].sort((a, b) => a.name.localeCompare(b.name, 'ru', { numeric: true })),
     teachers: [...teachers.rows].sort((a, b) => a.last_name.localeCompare(b.last_name, 'ru')),
+    teacherDisciplines: teacherDisciplines.rows,
     lessonTypes: lessonTypes.rows,
   };
 

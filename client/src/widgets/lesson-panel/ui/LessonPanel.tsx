@@ -10,12 +10,14 @@ import type {
   Group,
   LessonType,
   Teacher,
+  TeacherDiscipline,
   TeacherLesson,
   TimeSlot,
 } from '@/shared/api/types';
 import { classroomCapacity, roomTooSmall, teacherShortName } from '@/shared/config/labels';
 import { formatDayLong, hhmm } from '@/shared/lib/date';
 import { plural } from '@/shared/lib/plural';
+import { FALLBACK_HINT, teachersForDiscipline } from '@/shared/lib/teachers';
 import { Button, ConfirmDelete, Field, Notice, SidePanel } from '@/shared/ui';
 import { deleteLesson } from '../model/deleteLesson';
 import './LessonPanel.css';
@@ -26,6 +28,7 @@ export interface LessonLookups {
   disciplines: Discipline[];
   classrooms: Classroom[];
   teachers: Teacher[];
+  teacherDisciplines: TeacherDiscipline[];
   lessonTypes: LessonType[];
 }
 
@@ -84,7 +87,7 @@ function initialDraft(target: LessonPanelTarget, defaultTypeId: number | undefin
   };
 }
 
-function TeachersBlock({ lesson, teachers }: { lesson: ApiLesson; teachers: Teacher[] }) {
+function TeachersBlock({ lesson, teachers, links }: { lesson: ApiLesson; teachers: Teacher[]; links: TeacherDiscipline[] }) {
   const invalidateSchedule = useInvalidateSchedule();
   const { data: rows, error: loadError } = useQuery({
     queryKey: queryKeys.lessonTeachers(lesson.id),
@@ -116,6 +119,7 @@ function TeachersBlock({ lesson, teachers }: { lesson: ApiLesson; teachers: Teac
   };
 
   const assigned = new Set(rows?.map((r) => r.teacher_id));
+  const choice = teachersForDiscipline(teachers, links, lesson.discipline_id);
   const shownError = error ?? (loadError ? errorMessage(loadError) : null);
 
   return (
@@ -147,8 +151,8 @@ function TeachersBlock({ lesson, teachers }: { lesson: ApiLesson; teachers: Teac
       <div className="lesson-teachers-add">
         <select className="select" value={adding} onChange={(e) => setAdding(e.target.value)} aria-label="Назначить преподавателя">
           <option value="">Назначить преподавателя</option>
-          {teachers
-            .filter((t) => t.is_active && !assigned.has(t.id))
+          {choice.teachers
+            .filter((t) => !assigned.has(t.id))
             .map((t) => (
               <option key={t.id} value={t.id}>
                 {teacherShortName(t)}
@@ -159,6 +163,7 @@ function TeachersBlock({ lesson, teachers }: { lesson: ApiLesson; teachers: Teac
           Назначить
         </Button>
       </div>
+      {choice.fallback && <p className="field-hint">{FALLBACK_HINT}</p>}
     </section>
   );
 }
@@ -176,6 +181,16 @@ export function LessonPanel({ target, lookups, quickFill, onClose }: LessonPanel
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((d) => ({ ...d, [key]: value }));
+
+  const choiceFor = (disciplineId: string, keepId?: number | null) =>
+    teachersForDiscipline(lookups.teachers, lookups.teacherDisciplines, opt(disciplineId), keepId);
+  const teacherChoice = choiceFor(draft.discipline_id, opt(draft.teacher_id));
+  const setDiscipline = (value: string) =>
+    setDraft((d) => ({
+      ...d,
+      discipline_id: value,
+      teacher_id: choiceFor(value).teachers.some((t) => String(t.id) === d.teacher_id) ? d.teacher_id : '',
+    }));
 
   const lesson = target.kind === 'lesson' ? target.lesson : null;
   const group = lookups.groups.find((g) => String(g.id) === draft.group_id);
@@ -295,7 +310,7 @@ export function LessonPanel({ target, lookups, quickFill, onClose }: LessonPanel
         )}
 
         <Field label="Дисциплина">
-          <select className="select" value={draft.discipline_id} onChange={(e) => set('discipline_id', e.target.value)}>
+          <select className="select" value={draft.discipline_id} onChange={(e) => setDiscipline(e.target.value)}>
             <option value="">Без дисциплины</option>
             {lookups.disciplines.map((d) => (
               <option key={d.id} value={d.id}>
@@ -364,22 +379,20 @@ export function LessonPanel({ target, lookups, quickFill, onClose }: LessonPanel
         </Field>
 
         {!lesson && (
-          <Field label="Преподаватель (необязательно)">
+          <Field label="Преподаватель (необязательно)" hint={teacherChoice.fallback ? FALLBACK_HINT : undefined}>
             <select className="select" value={draft.teacher_id} onChange={(e) => set('teacher_id', e.target.value)}>
               <option value="">Назначить позже</option>
-              {lookups.teachers
-                .filter((t) => t.is_active)
-                .map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {teacherShortName(t)}
-                  </option>
-                ))}
+              {teacherChoice.teachers.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {teacherShortName(t)}
+                </option>
+              ))}
             </select>
           </Field>
         )}
       </form>
 
-      {lesson && <TeachersBlock lesson={lesson} teachers={lookups.teachers} />}
+      {lesson && <TeachersBlock lesson={lesson} teachers={lookups.teachers} links={lookups.teacherDisciplines} />}
     </SidePanel>
   );
 }

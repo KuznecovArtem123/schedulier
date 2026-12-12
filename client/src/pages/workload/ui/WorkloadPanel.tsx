@@ -7,16 +7,19 @@ import type {
   Group,
   LessonType,
   Teacher,
+  TeacherDiscipline,
   Workload,
   WorkloadBalance,
 } from '@/shared/api/types';
 import { teacherShortName } from '@/shared/config/labels';
+import { FALLBACK_HINT, teachersForDiscipline } from '@/shared/lib/teachers';
 import { Button, ConfirmDelete, Field, Meter, Notice, SidePanel, Skeleton } from '@/shared/ui';
 
 export interface WorkloadLookups {
   disciplines: Discipline[];
   groups: Group[];
   teachers: Teacher[];
+  teacherDisciplines: TeacherDiscipline[];
   periods: AcademicPeriod[];
   controlForms: ControlForm[];
   /** Виды занятий, по которым планируются часы. */
@@ -106,6 +109,17 @@ export function WorkloadPanel({ workload, balance, plan, lookups, defaults, onCl
   const [busy, setBusy] = useState(false);
 
   const set = (key: string, value: string) => setDraft((d) => ({ ...d, [key]: value }));
+
+  const choiceFor = (disciplineId: string) =>
+    teachersForDiscipline(lookups.teachers, lookups.teacherDisciplines, disciplineId ? Number(disciplineId) : null, workload?.teacher_id);
+  const teacherChoice = choiceFor(draft.discipline_id);
+
+  const setDiscipline = (value: string) =>
+    setDraft((d) => ({
+      ...d,
+      discipline_id: value,
+      teacher_id: choiceFor(value).teachers.some((t) => String(t.id) === d.teacher_id) ? d.teacher_id : '',
+    }));
   const name = (list: { id: number }[], id: number | undefined, fn: (r: never) => string) => {
     const row = list.find((r) => r.id === id);
     return row ? fn(row as never) : '—';
@@ -135,9 +149,14 @@ export function WorkloadPanel({ workload, balance, plan, lookups, defaults, onCl
     ? `${name(lookups.groups, workload.group_id, (g: Group) => g.code)}, ${name(lookups.teachers, workload.teacher_id, (t: Teacher) => teacherShortName(t))}`
     : 'Нагрузка';
 
-  const select = (key: string, label: string, options: { id: number; label: string }[]) => (
-    <Field label={label}>
-      <select className="select" value={draft[key]} onChange={(e) => set(key, e.target.value)} required>
+  const select = (key: string, label: string, options: { id: number; label: string }[], hint?: string) => (
+    <Field label={label} hint={hint}>
+      <select
+        className="select"
+        value={draft[key]}
+        onChange={(e) => (key === 'discipline_id' ? setDiscipline(e.target.value) : set(key, e.target.value))}
+        required
+      >
         <option value="">Выберите</option>
         {options.map((o) => (
           <option key={o.id} value={o.id}>
@@ -208,7 +227,8 @@ export function WorkloadPanel({ workload, balance, plan, lookups, defaults, onCl
           {select(
             'teacher_id',
             'Преподаватель',
-            lookups.teachers.filter((t) => t.is_active || t.id === workload?.teacher_id).map((t) => ({ id: t.id, label: teacherShortName(t) })),
+            teacherChoice.teachers.map((t) => ({ id: t.id, label: teacherShortName(t) })),
+            teacherChoice.fallback ? FALLBACK_HINT : undefined,
           )}
           {select('academic_period_id', 'Учебный период', lookups.periods.map((p) => ({ id: p.id, label: p.name })))}
 

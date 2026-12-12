@@ -1,6 +1,16 @@
 import { useMemo, useState } from 'react';
 import { useInvalidateBalances } from '@/shared/api/queryClient';
-import type { AcademicPeriod, ControlForm, Discipline, Group, LessonType, Teacher, Workload, WorkloadHours } from '@/shared/api/types';
+import type {
+  AcademicPeriod,
+  ControlForm,
+  Discipline,
+  Group,
+  LessonType,
+  Teacher,
+  TeacherDiscipline,
+  Workload,
+  WorkloadHours,
+} from '@/shared/api/types';
 import { useBalances } from '@/shared/api/useBalances';
 import { byId, useCollection } from '@/shared/api/useCollection';
 import { teacherShortName } from '@/shared/config/labels';
@@ -17,6 +27,7 @@ export function WorkloadPage() {
   const disciplines = useCollection<Discipline>('/catalog/disciplines');
   const groups = useCollection<Group>('/catalog/student-groups');
   const teachers = useCollection<Teacher>('/teachers');
+  const teacherDisciplines = useCollection<TeacherDiscipline>('/teachers/disciplines');
   const periods = useCollection<AcademicPeriod>('/catalog/academic-periods');
   const controlForms = useCollection<ControlForm>('/catalog/control-forms');
 
@@ -246,6 +257,7 @@ export function WorkloadPage() {
               disciplines: [...disciplines.rows].sort((a, b) => a.name.localeCompare(b.name, 'ru')),
               groups: groups.rows,
               teachers: teachers.rows,
+              teacherDisciplines: teacherDisciplines.rows,
               periods: sortedPeriods,
               controlForms: controlForms.rows,
               planTypes,
