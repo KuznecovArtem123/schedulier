@@ -192,6 +192,7 @@
   padding: 6px;
 }
 
+.slip-room { flex-basis: 100%; color: var(--pencil); }
 .slip-warn { color: #95570a; }
 
 /* ---- Навигация по датам ---- */

@@ -13,8 +13,9 @@ import type {
   TeacherLesson,
   TimeSlot,
 } from '@/shared/api/types';
-import { teacherShortName } from '@/shared/config/labels';
+import { classroomCapacity, roomTooSmall, teacherShortName } from '@/shared/config/labels';
 import { formatDayLong, hhmm } from '@/shared/lib/date';
+import { plural } from '@/shared/lib/plural';
 import { Button, ConfirmDelete, Field, Notice, SidePanel } from '@/shared/ui';
 import { deleteLesson } from '../model/deleteLesson';
 import './LessonPanel.css';
@@ -180,6 +181,13 @@ export function LessonPanel({ target, lookups, quickFill, onClose }: LessonPanel
   const group = lookups.groups.find((g) => String(g.id) === draft.group_id);
   const slot = lookups.slots.find((s) => String(s.id) === draft.timeslot_id);
   const discipline = lookups.disciplines.find((d) => String(d.id) === draft.discipline_id);
+  const room = lookups.classrooms.find((c) => String(c.id) === draft.classroom_id);
+  const people = group ? `${group.size} ${plural(group.size, 'человек', 'человека', 'человек')}` : '';
+  const roomHint = !group
+    ? undefined
+    : room && roomTooSmall(room, group.size, opt(draft.subgroup))
+      ? `Мест меньше, чем студентов: ${room.seats} на ${people}`
+      : `В группе ${people}`;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -314,6 +322,9 @@ export function LessonPanel({ target, lookups, quickFill, onClose }: LessonPanel
         </Field>
 
         <div className="teacher-form-row">
+          <Field label="Дата">
+            <input className="input" type="date" value={draft.date} onChange={(e) => set('date', e.target.value)} required />
+          </Field>
           <Field label="Пара">
             <select className="select" value={draft.timeslot_id} onChange={(e) => set('timeslot_id', e.target.value)}>
               {lookups.slots.map((s) => (
@@ -323,34 +334,30 @@ export function LessonPanel({ target, lookups, quickFill, onClose }: LessonPanel
               ))}
             </select>
           </Field>
-          <Field label="Аудитория">
-            <select className="select" value={draft.classroom_id} onChange={(e) => set('classroom_id', e.target.value)}>
-              <option value="">Не указана</option>
-              {lookups.classrooms
-                .filter((c) => c.is_active || String(c.id) === draft.classroom_id)
-                .map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}, {c.seats} мест{c.computers ? `, ${c.computers} ПК` : ''}
-                  </option>
-                ))}
-            </select>
-          </Field>
         </div>
 
-        <div className="teacher-form-row">
-          <Field label="Дата">
-            <input className="input" type="date" value={draft.date} onChange={(e) => set('date', e.target.value)} required />
-          </Field>
-          <Field label="Подгруппа" hint="Пусто — вся группа">
-            <input
-              className="input"
-              type="number"
-              min={1}
-              value={draft.subgroup}
-              onChange={(e) => set('subgroup', e.target.value)}
-            />
-          </Field>
-        </div>
+        <Field label="Аудитория" hint={roomHint}>
+          <select className="select" value={draft.classroom_id} onChange={(e) => set('classroom_id', e.target.value)}>
+            <option value="">Не указана</option>
+            {lookups.classrooms
+              .filter((c) => c.is_active || String(c.id) === draft.classroom_id)
+              .map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}, {classroomCapacity(c)}
+                </option>
+              ))}
+          </select>
+        </Field>
+
+        <Field label="Подгруппа" hint="Пусто — вся группа">
+          <input
+            className="input"
+            type="number"
+            min={1}
+            value={draft.subgroup}
+            onChange={(e) => set('subgroup', e.target.value)}
+          />
+        </Field>
 
         <Field label="Подпись в расписании (необязательно)" hint="Например, «Классный час» для пары без дисциплины">
           <input className="input" value={draft.display_name} onChange={(e) => set('display_name', e.target.value)} />

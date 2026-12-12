@@ -183,8 +183,22 @@
   gap: 8px;
 }
 
+.conflict {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.conflict-check {
+  display: flex;
+  padding-top: 11px;
+  cursor: pointer;
+}
+.conflict-check input { width: 16px; height: 16px; margin: 0; accent-color: var(--ok); }
+
 .conflict-item {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -200,7 +214,18 @@
 .conflict-item:hover { background: var(--margin-wash); }
 .conflict-where { font-size: var(--fs-xs); color: var(--pencil); }
 .conflict-what { font-weight: 600; }
+.conflict-room { font-weight: 400; color: var(--pencil); }
 .conflict-reason { font-size: var(--fs-sm); color: #a3263a; }
+
+.conflict.is-resolved .conflict-item { border-left-color: var(--ok); background: transparent; }
+.conflict.is-resolved .conflict-item:hover { background: var(--ok-wash); }
+.conflict.is-resolved .conflict-what,
+.conflict.is-resolved .conflict-reason { color: var(--pencil); font-weight: 400; }
+
+.conflict-done { margin-top: 24px; }
+.conflict-done h3 { margin-bottom: 10px; font-size: var(--fs-md); color: var(--pencil); }
+
+.conflict-all-done { color: var(--ok); font-weight: 500; }
 
 /* ---- Палитра нагрузки ---- */
 .palette {

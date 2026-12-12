@@ -3,7 +3,7 @@ import { useDraggable, useDroppable } from '@dnd-kit/core';
 import type { ApiLesson, Classroom, Discipline, LessonTeacherDisplay, LessonType, TimeSlot } from '@/shared/api/types';
 import { lessonTypeShort, typeColors } from '@/shared/config/lessonTypes';
 import { WEEKDAYS, WEEKDAYS_SHORT, formatDayShort, fromIsoDate, hhmm, weekdayIndex } from '@/shared/lib/date';
-import { lessonName, teacherShortName } from '@/shared/config/labels';
+import { classroomCapacity, lessonName, teacherShortName } from '@/shared/config/labels';
 
 export interface LessonDragData {
   kind: 'lesson';
@@ -21,7 +21,7 @@ interface SlipProps {
   lesson: ApiLesson;
   type: LessonType | undefined;
   name: string;
-  room: string | null | undefined;
+  room: Classroom | undefined;
   teacher: string | null;
   isSelected: boolean;
   hasConflict: boolean;
@@ -32,7 +32,7 @@ interface SlipProps {
 export function SlipBody({ name, type, room, subgroup, teacher }: {
   name: string;
   type: LessonType | undefined;
-  room?: string | null;
+  room?: Classroom;
   subgroup?: number | null;
   teacher?: string | null;
 }) {
@@ -41,8 +41,9 @@ export function SlipBody({ name, type, room, subgroup, teacher }: {
       <span className="slip-title">{name}</span>
       <span className="slip-meta">
         <span className="slip-type">{lessonTypeShort(type)}</span>
-        {room && <span>ауд. {room}</span>}
+        {room && <span>ауд. {room.name}</span>}
         {subgroup && <span>подгр. {subgroup}</span>}
+        {room && <span className="slip-room">{classroomCapacity(room)}</span>}
       </span>
       {teacher === undefined ? null : teacher ? (
         <span className="slip-teacher">{teacher}</span>
@@ -187,17 +188,18 @@ export function WeekGrid({
                     const list = teachers[l.id];
                     const type = lessonTypes.get(l.lesson_type_id);
                     const teacher = list === undefined ? null : list.length ? list.map(teacherShortName).join(', ') : null;
+                    const room = l.classroom_id != null ? classrooms.get(l.classroom_id) : undefined;
                     return (
                       <LessonSlip
                         key={l.id}
                         lesson={l}
                         type={type}
                         name={name}
-                        room={l.classroom_id != null ? classrooms.get(l.classroom_id)?.name : null}
+                        room={room}
                         teacher={teacher}
                         isSelected={selectedLessonId === l.id}
                         hasConflict={conflictIds.has(l.id)}
-                        label={`${WEEKDAYS[weekdayIndex(fromIsoDate(date))]}, ${slot.lesson_number} пара: ${name}, ${type?.name ?? ''}`}
+                        label={`${WEEKDAYS[weekdayIndex(fromIsoDate(date))]}, ${slot.lesson_number} пара: ${name}, ${type?.name ?? ''}${room ? `, аудитория ${room.name}, ${classroomCapacity(room)}` : ''}`}
                         onOpen={() => onOpenLesson(l)}
                       />
                     );

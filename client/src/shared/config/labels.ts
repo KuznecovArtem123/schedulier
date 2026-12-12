@@ -16,6 +16,7 @@ import type {
   WithId,
 } from '@/shared/api/types';
 import { hhmm } from '@/shared/lib/date';
+import { plural } from '@/shared/lib/plural';
 
 export function teacherShortName(t: Pick<Teacher, 'last_name' | 'first_name' | 'patronymic' | 'display_name'>): string {
   if (t.display_name) return t.display_name;
@@ -50,6 +51,15 @@ export const REF_LABEL: Record<string, (row: WithId) => string> = {
 /** Название пары в сетке: подпись, иначе дисциплина. */
 export function lessonName(l: ApiLesson, disciplines: Map<number, Discipline>): string {
   return l.display_name || (l.discipline_id != null ? disciplines.get(l.discipline_id)?.name : undefined) || 'Занятие';
+}
+
+export function classroomCapacity(c: Pick<Classroom, 'seats' | 'computers'>): string {
+  return `${c.seats} ${plural(c.seats, 'место', 'места', 'мест')}, ${c.computers ? `${c.computers} ПК` : 'без ПК'}`;
+}
+
+// Размер подгруппы неизвестен — проверяем только пары всей группой.
+export function roomTooSmall(c: Pick<Classroom, 'seats'>, groupSize: number | undefined, subgroup: number | null | undefined): boolean {
+  return subgroup == null && groupSize != null && c.seats < groupSize;
 }
 
 export function refLabel(path: string, row: WithId | undefined): string {

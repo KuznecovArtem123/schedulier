@@ -23,7 +23,7 @@ import { addDays, defaultWeek, formatDayLong, formatWeekRange, fromIsoDate, toIs
 import { Button, EmptyState, Notice, Skeleton } from '@/shared/ui';
 import { LessonPanel, type LessonPanelTarget, type QuickFillOption } from '@/widgets/lesson-panel';
 import { bellGrid } from '../model/bellGrid';
-import { findRoomConflicts } from '../model/conflicts';
+import { findConflicts, useResolvedConflicts } from '../model/conflicts';
 import { useWeekFilter } from '../model/useWeekFilter';
 import { useWeekData } from '../model/useWeekData';
 import {
@@ -92,8 +92,10 @@ export function WeekPage() {
   const lessonsOf = (groupId: number) => shownLessons.filter((l) => l.group_id === groupId);
   const grid = bellGrid(dates, slots.rows, bells.rows, week.bells);
 
-  const conflicts = findRoomConflicts(week.lessons, maps.slot);
-  const conflictIds = new Set(conflicts.flatMap((c) => c.lessons.map((l) => l.id)));
+  const conflicts = findConflicts(week.lessons, maps.slot, maps.classroom, maps.group);
+  const { resolved, toggle: toggleResolved } = useResolvedConflicts();
+  const openConflicts = conflicts.filter((c) => !resolved.has(c.key));
+  const conflictIds = new Set(openConflicts.flatMap((c) => c.lessons.map((l) => l.id)));
 
   // Нагрузка показанных групп на семестр, в который попадает неделя
   const period = periods.rows.find((p) => p.start_date <= dates[DAYS_IN_WEEK - 1] && p.end_date >= dates[0]);
@@ -321,14 +323,14 @@ export function WeekPage() {
             </div>
             <button
               type="button"
-              className={`conflicts-btn ${conflicts.length ? 'has-conflicts' : ''}`}
+              className={`conflicts-btn ${openConflicts.length ? 'has-conflicts' : ''}`}
               onClick={() => {
                 setTarget(null);
                 setShowConflicts(true);
               }}
             >
-              {conflicts.length ? 'Конфликты' : 'Конфликтов нет'}
-              {conflicts.length > 0 && <span className="conflicts-count">{conflicts.length}</span>}
+              {openConflicts.length ? 'Конфликты' : 'Конфликтов нет'}
+              {openConflicts.length > 0 && <span className="conflicts-count">{openConflicts.length}</span>}
             </button>
           </div>
         </header>
@@ -447,6 +449,8 @@ export function WeekPage() {
           ) : showConflicts ? (
             <ConflictsPanel
               conflicts={conflicts}
+              resolved={resolved}
+              onToggle={toggleResolved}
               slots={maps.slot}
               classrooms={maps.classroom}
               groups={maps.group}
