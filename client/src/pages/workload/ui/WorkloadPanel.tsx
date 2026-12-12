@@ -175,7 +175,7 @@ export function WorkloadPanel({ workload, balance, plan, lookups, defaults, onCl
       footer={
         mode === 'view' ? (
           <>
-            <Button variant="secondary" onClick={() => setMode('edit')}>
+            <Button key="edit" variant="secondary" onClick={() => setMode('edit')}>
               Изменить план
             </Button>
             <span style={{ marginLeft: 'auto' }}>
@@ -197,7 +197,7 @@ export function WorkloadPanel({ workload, balance, plan, lookups, defaults, onCl
           </>
         ) : (
           <>
-            <Button type="submit" form="workload-form" variant="primary" busy={busy}>
+            <Button key="save" type="submit" form="workload-form" variant="primary" busy={busy}>
               {workload ? 'Сохранить план' : 'Добавить нагрузку'}
             </Button>
             {workload && (
