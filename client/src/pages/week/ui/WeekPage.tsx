@@ -94,7 +94,7 @@ export function WeekPage() {
   const lessonsOf = (groupId: number) => shownLessons.filter((l) => l.group_id === groupId);
   const grid = bellGrid(dates, slots.rows, bells.rows, week.bells);
 
-  const conflicts = findConflicts(week.lessons, maps.slot, maps.classroom, maps.group);
+  const conflicts = findConflicts(week.lessons, maps.slot, maps.classroom, maps.group, week.teachersByLesson);
   const { resolved, toggle: toggleResolved } = useResolvedConflicts();
   const openConflicts = conflicts.filter((c) => !resolved.has(c.key));
   const conflictIds = new Set(openConflicts.flatMap((c) => c.lessons.map((l) => l.id)));
@@ -456,6 +456,7 @@ export function WeekPage() {
               onToggle={toggleResolved}
               slots={maps.slot}
               classrooms={maps.classroom}
+              teachers={maps.teacher}
               groups={maps.group}
               disciplines={maps.discipline}
               onClose={() => setShowConflicts(false)}

@@ -5,13 +5,13 @@ import { roomTooSmall } from '@/shared/config/labels';
 interface ConflictBase {
   key: string;
   date: string;
-  classroomId: number;
   lessons: ApiLesson[];
 }
 
 export type Conflict =
-  | (ConflictBase & { kind: 'room' })
-  | (ConflictBase & { kind: 'seats'; seats: number; groupSize: number });
+  | (ConflictBase & { kind: 'room'; classroomId: number })
+  | (ConflictBase & { kind: 'seats'; classroomId: number; seats: number; groupSize: number })
+  | (ConflictBase & { kind: 'teacher'; teacherId: number });
 
 function roomConflicts(lessons: ApiLesson[], slots: Map<number, TimeSlot>): Conflict[] {
   const result: Conflict[] = [];
@@ -67,11 +67,58 @@ export function findConflicts(
   slots: Map<number, TimeSlot>,
   classrooms: Map<number, Classroom>,
   groups: Map<number, Group>,
+  teachersByLesson: Record<number, number[]>,
 ): Conflict[] {
   const order = (c: Conflict) => `${c.date}|${slots.get(c.lessons[0].timeslot_id)?.start_time ?? ''}`;
-  return [...roomConflicts(lessons, slots), ...seatConflicts(lessons, classrooms, groups)].sort((x, y) =>
+  return [
+    ...roomConflicts(lessons, slots),
+    ...seatConflicts(lessons, classrooms, groups),
+    ...teacherConflicts(lessons, slots, teachersByLesson),
+  ].sort((x, y) =>
     order(x).localeCompare(order(y)),
   );
+}
+
+function teacherConflicts(
+  lessons: ApiLesson[],
+  slots: Map<number, TimeSlot>,
+  teachersByLesson: Record<number, number[]>,
+): Conflict[] {
+  const byTeacherDay = new Map<string, { teacherId: number; date: string; lessons: ApiLesson[] }>();
+  for (const lesson of lessons) {
+    for (const teacherId of new Set(teachersByLesson[lesson.id] ?? [])) {
+      const key = `${lesson.date}|${teacherId}`;
+      const entry = byTeacherDay.get(key) ?? { teacherId, date: lesson.date, lessons: [] };
+      entry.lessons.push(lesson);
+      byTeacherDay.set(key, entry);
+    }
+  }
+
+  const result: Conflict[] = [];
+  byTeacherDay.forEach(({ teacherId, date, lessons: assigned }) => {
+    if (assigned.length < 2) return;
+    const seen = new Set<number>();
+    for (const lesson of assigned) {
+      if (seen.has(lesson.id)) continue;
+      const slot = slots.get(lesson.timeslot_id);
+      if (!slot) continue;
+      const overlapping = assigned.filter((other) => {
+        const otherSlot = slots.get(other.timeslot_id);
+        return otherSlot && otherSlot.start_time < slot.end_time && otherSlot.end_time > slot.start_time;
+      });
+      if (overlapping.length < 2) continue;
+      overlapping.forEach((other) => seen.add(other.id));
+      const ids = overlapping.map((item) => item.id).sort((a, b) => a - b);
+      result.push({
+        kind: 'teacher',
+        key: `teacher:${teacherId}:${ids.join(',')}`,
+        date,
+        teacherId,
+        lessons: overlapping,
+      });
+    }
+  });
+  return result;
 }
 
 const RESOLVED_KEY = 'week.resolved-conflicts';

@@ -1,5 +1,5 @@
 import { ApiError, http, httpFile } from './http';
-import type { ApiLesson, DaySchedule, WeeklyExportRequest, LessonTeacherDisplay, WorkloadBalance } from './types';
+import type { ApiLesson, DaySchedule, WeeklyExportRequest, LessonTeacherDisplay, TeacherLesson, WorkloadBalance } from './types';
 
 const json = (body: unknown) => JSON.stringify(body);
 const PAGE = 500; // максимум, который принимает build_crud_router
@@ -37,6 +37,10 @@ export const scheduleApi = {
   },
   lessonTeachers(lessonId: number): Promise<LessonTeacherDisplay[]> {
     return http(`/schedule/lessons/${lessonId}/teachers`);
+  },
+  teacherAssignments(dateFrom: string, dateTo: string): Promise<TeacherLesson[]> {
+    const query = new URLSearchParams({ date_from: dateFrom, date_to: dateTo });
+    return http(`/schedule/teacher-assignments?${query}`);
   },
   /** Сетка звонков, назначенная на дату; null — действует основная. */
   async dayBell(date: string): Promise<number | null> {

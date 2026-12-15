@@ -586,18 +586,17 @@ async def test_teacher_lesson_conflicts_and_effective_role(client: AsyncClient):
         f"{API}/schedule/lesson-teachers",
         json={"teacher_id": teacher_a["id"], "lesson_id": lesson_b["id"]},
     )
-    assert teacher_conflict.status_code == 409
-    assert teacher_conflict.json()["code"] == "teacher_overlap"
+    assert teacher_conflict.status_code == 201
     teacher_b_link = await post(
         client,
         "/schedule/lesson-teachers",
-        {"teacher_id": teacher_b["id"], "lesson_id": lesson_b["id"]},
+        {"teacher_id": teacher_b["id"], "lesson_id": lesson_c["id"]},
     )
-    update_conflict = await client.patch(
+    updated_teacher_assignment = await client.patch(
         f"{API}/schedule/lesson-teachers/{teacher_b_link['id']}",
-        json={"teacher_id": teacher_a["id"]},
+        json={"lesson_id": lesson_b["id"]},
     )
-    assert update_conflict.status_code == 409
+    assert updated_teacher_assignment.status_code == 200
 
     adjacent_assignment = await client.post(
         f"{API}/schedule/lesson-teachers",

@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import Conflict, NotFound
 from app.modules.catalog.models import TimeSlot
-from app.modules.scheduling.models import Lesson, TeacherLesson
+from app.modules.scheduling.models import Lesson
 
 
 async def validate_lesson_values(
@@ -42,20 +42,6 @@ async def validate_lesson_values(
     if await session.scalar(group_conflicts.limit(1)) is not None:
         raise Conflict("group_overlap", "group has an overlapping lesson")
 
-    if exclude_lesson_id is not None:
-        teacher_ids = await session.scalars(
-            select(TeacherLesson.teacher_id).where(TeacherLesson.lesson_id == exclude_lesson_id)
-        )
-        for teacher_id in teacher_ids:
-            await validate_teacher_availability(
-                session,
-                teacher_id=teacher_id,
-                lesson_date=values["date"],
-                slot=slot,
-                exclude_lesson_id=exclude_lesson_id,
-            )
-
-
 async def validate_lesson_create(session: AsyncSession, values: dict[str, Any]) -> None:
     await validate_lesson_values(session, values)
 
@@ -76,31 +62,6 @@ async def validate_lesson_update(
     await validate_lesson_values(session, values, exclude_lesson_id=record.id)
 
 
-async def validate_teacher_availability(
-    session: AsyncSession,
-    *,
-    teacher_id: int,
-    lesson_date: Any,
-    slot: TimeSlot,
-    exclude_lesson_id: int,
-) -> None:
-    conflict = (
-        select(Lesson.id)
-        .join(TimeSlot, Lesson.timeslot_id == TimeSlot.id)
-        .join(TeacherLesson, TeacherLesson.lesson_id == Lesson.id)
-        .where(
-            TeacherLesson.teacher_id == teacher_id,
-            Lesson.id != exclude_lesson_id,
-            Lesson.date == lesson_date,
-            TimeSlot.start_time < slot.end_time,
-            TimeSlot.end_time > slot.start_time,
-        )
-        .limit(1)
-    )
-    if await session.scalar(conflict) is not None:
-        raise Conflict("teacher_overlap", "teacher has an overlapping lesson")
-
-
 async def validate_teacher_lesson_create(session: AsyncSession, values: dict[str, Any]) -> None:
     lesson = await session.get(Lesson, values["lesson_id"])
     if lesson is None:
@@ -108,18 +69,11 @@ async def validate_teacher_lesson_create(session: AsyncSession, values: dict[str
     slot = await session.get(TimeSlot, lesson.timeslot_id)
     if slot is None:
         raise Conflict("lesson_timeslot_missing", "lesson references a missing timeslot")
-    await validate_teacher_availability(
-        session,
-        teacher_id=values["teacher_id"],
-        lesson_date=lesson.date,
-        slot=slot,
-        exclude_lesson_id=lesson.id,
-    )
 
 
 async def validate_teacher_lesson_update(
     session: AsyncSession,
-    record: TeacherLesson,
+    record: Any,
     changes: dict[str, Any],
 ) -> None:
     values = {"teacher_id": record.teacher_id, "lesson_id": record.lesson_id}

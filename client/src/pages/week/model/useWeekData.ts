@@ -7,31 +7,40 @@ import type { ApiLesson, LessonTeacherDisplay } from '@/shared/api/types';
 interface WeekData {
   lessons: ApiLesson[];
   teachers: Record<number, LessonTeacherDisplay[]>;
+  teachersByLesson: Record<number, number[]>;
   /** Сетка звонков, назначенная на дату; null — действует основная. */
   bells: Record<string, number | null>;
 }
 
-const EMPTY: WeekData = { lessons: [], teachers: {}, bells: {} };
+const EMPTY: WeekData = { lessons: [], teachers: {}, teachersByLesson: {}, bells: {} };
 
 async function loadWeek(dates: string[], groupIds: number[]): Promise<WeekData> {
   const shown = new Set(groupIds);
-  const [perDay, bells] = await Promise.all([
+  const [perDay, bells, teacherLessons] = await Promise.all([
     Promise.all(dates.map((d) => scheduleApi.day(d))),
     Promise.all(dates.map((d) => scheduleApi.dayBell(d))),
+    scheduleApi.teacherAssignments(dates[0], dates[dates.length - 1]),
   ]);
   const lessons = perDay.flat();
   const own = lessons.filter((l) => shown.has(l.group_id));
   const lists = await Promise.all(own.map((l) => scheduleApi.lessonTeachers(l.id)));
+  const lessonIds = new Set(lessons.map((lesson) => lesson.id));
+  const teachersByLesson: Record<number, number[]> = {};
+  for (const assignment of teacherLessons) {
+    if (!lessonIds.has(assignment.lesson_id)) continue;
+    (teachersByLesson[assignment.lesson_id] ??= []).push(assignment.teacher_id);
+  }
   return {
     lessons,
     teachers: Object.fromEntries(own.map((l, i) => [l.id, lists[i]])),
+    teachersByLesson,
     bells: Object.fromEntries(dates.map((d, i) => [d, bells[i]])),
   };
 }
 
 /**
  * Занятия всех групп за неделю (нужны для проверки аудиторий),
- * преподаватели занятий показанных групп и сетки звонков по датам.
+ * преподаватели занятий недели и сетки звонков по датам.
  * Перезагрузка — через useInvalidateSchedule.
  */
 export function useWeekData(dates: string[], groupIds: number[]) {

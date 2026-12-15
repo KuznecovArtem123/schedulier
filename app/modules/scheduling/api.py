@@ -119,6 +119,23 @@ async def list_lesson_teachers(
     )
     rows = (await session.execute(query)).mappings().all()
     return [LessonTeacherDisplay(**dict(row)) for row in rows]
+
+
+@router.get("/teacher-assignments", response_model=list[TeacherLessonRead], tags=["schedule"])
+async def list_teacher_assignments(
+    date_from: date,
+    date_to: date,
+    session: AsyncSession = Depends(get_session),
+) -> list[TeacherLesson]:
+    result = await session.scalars(
+        select(TeacherLesson)
+        .join(Lesson, TeacherLesson.lesson_id == Lesson.id)
+        .where(Lesson.date >= date_from, Lesson.date <= date_to)
+        .order_by(TeacherLesson.lesson_id, TeacherLesson.id)
+    )
+    return list(result.all())
+
+
 router.include_router(
     build_crud_router(
         model=TeacherLesson,

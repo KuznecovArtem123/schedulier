@@ -1,5 +1,5 @@
-import type { Classroom, Discipline, Group, TimeSlot } from '@/shared/api/types';
-import { classroomCapacity, lessonName } from '@/shared/config/labels';
+import type { Classroom, Discipline, Group, Teacher, TimeSlot } from '@/shared/api/types';
+import { classroomCapacity, lessonName, teacherShortName } from '@/shared/config/labels';
 import { formatDayLong, hhmm } from '@/shared/lib/date';
 import { plural } from '@/shared/lib/plural';
 import { EmptyState, SidePanel } from '@/shared/ui';
@@ -10,6 +10,7 @@ interface ConflictsPanelProps {
   resolved: Set<string>;
   slots: Map<number, TimeSlot>;
   classrooms: Map<number, Classroom>;
+  teachers: Map<number, Teacher>;
   groups: Map<number, Group>;
   disciplines: Map<number, Discipline>;
   onToggle: (key: string) => void;
@@ -30,8 +31,7 @@ export function ConflictsPanel(props: ConflictsPanelProps) {
     >
       {conflicts.length === 0 ? (
         <EmptyState title="Всё сходится">
-          Аудитории на этой неделе не пересекаются, и мест везде хватает. Пересечения групп и преподавателей сервер не
-          допускает.
+          Аудитории и преподаватели на этой неделе не пересекаются, во всех аудиториях хватает мест. Пересечения групп сервер не допускает.
         </EmptyState>
       ) : (
         <>
@@ -52,14 +52,18 @@ export function ConflictsPanel(props: ConflictsPanelProps) {
   );
 }
 
-function ConflictList({ items, resolved, slots, classrooms, groups, disciplines, onToggle, onOpen }: ConflictsPanelProps & { items: Conflict[] }) {
+function ConflictList({ items, resolved, slots, classrooms, teachers, groups, disciplines, onToggle, onOpen }: ConflictsPanelProps & { items: Conflict[] }) {
   return (
     <ul className="conflict-list">
       {items.map((c) => {
         const slot = slots.get(c.lessons[0].timeslot_id);
-        const room = classrooms.get(c.classroomId);
+        const room = c.kind === 'teacher' ? undefined : classrooms.get(c.classroomId);
         const isResolved = resolved.has(c.key);
-        const what = c.kind === 'room' ? `Аудитория ${room?.name} занята дважды` : `В аудитории ${room?.name} не хватает мест`;
+        const what = c.kind === 'teacher'
+          ? `Преподаватель ${teachers.get(c.teacherId) ? teacherShortName(teachers.get(c.teacherId)!) : 'занят'} ведёт две пары`
+          : c.kind === 'room'
+            ? `Аудитория ${room?.name} занята дважды`
+            : `В аудитории ${room?.name} не хватает мест`;
         return (
           <li key={c.key} className={`conflict ${isResolved ? 'is-resolved' : ''}`}>
             <label className="conflict-check" title={isResolved ? 'Вернуть в нерешённые' : 'Отметить как решённый'}>
